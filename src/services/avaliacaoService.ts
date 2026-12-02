@@ -352,11 +352,12 @@ export async function listarHistorico(
     where: {
       usuario_id: usuarioId,
       concluida_em: { not: null },
+      resultado: { isNot: null },
       ...(filtros.questionarioId
         ? { questionario_versao: { questionario_id: filtros.questionarioId } }
         : {}),
     },
-    orderBy: { concluida_em: 'desc' },
+    orderBy: [{ concluida_em: 'desc' }, { id: 'desc' }],
     skip: (pagina - 1) * limite,
     take: limite + 1,
     select: {
