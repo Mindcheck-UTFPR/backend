@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '../config/prisma.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
 import type { EnviarAvaliacaoEntrada, SalvarRascunhoAvaliacaoEntrada } from '../validators/avaliacaoValidator.js'
+import { calcularDimensoes, incluirDimensoes, apresentarDimensoes, type DimensaoGravada } from './dimensaoService.js'
 import { calcularPontuacao } from './pontuacaoService.js'
 import { disponibilidade } from './reaplicacaoService.js'
 
@@ -15,6 +16,7 @@ const versaoPublicada = {
       include: { opcao_pergunta: { orderBy: { ordem: 'asc' as const } } },
     },
     faixa_interpretacao: { orderBy: { minimo: 'asc' as const } },
+    dimensao: { include: { faixa_dimensao: true } },
   },
 }
 
@@ -224,6 +226,7 @@ function apresentarAvaliacao(registro: {
     opcao_pergunta: { texto: string } | null
   }[]
   resultado: {
+    resultado_dimensao?: DimensaoGravada[]
     pontuacao: number
     faixa_interpretacao: { codigo: string; rotulo: string; texto_orientativo: string }
   } | null
@@ -246,6 +249,7 @@ function apresentarAvaliacao(registro: {
     resultado: registro.resultado
       ? {
         pontuacao: registro.resultado.pontuacao,
+        ...(registro.resultado.resultado_dimensao?.length ? { dimensoes: apresentarDimensoes(registro.resultado.resultado_dimensao) } : {}),
         faixa: {
           codigo: registro.resultado.faixa_interpretacao.codigo,
           rotulo: registro.resultado.faixa_interpretacao.rotulo,
@@ -293,6 +297,7 @@ export async function enviarAvaliacao(usuarioId: number, questionarioId: number,
     versao.faixa_interpretacao,
   )
 
+  const dimensoes = calcularDimensoes(versao.pergunta, entrada.respostas.map(r => ({ perguntaId: r.perguntaId, opcaoId: 'opcaoId' in r ? r.opcaoId : null })), versao.dimensao ?? [])
   const criada = await prisma.$transaction(async (transacao) => {
     await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
     const ultima = await transacao.avaliacao.findFirst({
@@ -319,7 +324,7 @@ export async function enviarAvaliacao(usuarioId: number, questionarioId: number,
           })),
         },
         resultado: {
-          create: { pontuacao: calculo.pontuacao, faixa_id: calculo.faixa.id },
+          create: { pontuacao: calculo.pontuacao, faixa_id: calculo.faixa.id, ...relacaoDimensoes(dimensoes) },
         },
       },
       include: {
@@ -330,7 +335,7 @@ export async function enviarAvaliacao(usuarioId: number, questionarioId: number,
             opcao_pergunta: { select: { texto: true } },
           },
         },
-        resultado: { include: { faixa_interpretacao: true } },
+        resultado: { include: { faixa_interpretacao: true, resultado_dimensao: incluirDimensoes } },
       },
     })
   })
@@ -373,6 +378,7 @@ export async function listarHistorico(
       resultado: {
         select: {
           pontuacao: true,
+          resultado_dimensao: incluirDimensoes,
           faixa_interpretacao: { select: { codigo: true, rotulo: true, texto_orientativo: true } },
         },
       },
@@ -390,6 +396,7 @@ export async function listarHistorico(
       concluidaEm: registro.concluida_em.toISOString(),
       resultado: {
         pontuacao: registro.resultado.pontuacao,
+        ...(registro.resultado.resultado_dimensao?.length ? { dimensoes: apresentarDimensoes(registro.resultado.resultado_dimensao) } : {}),
         faixa: {
           codigo: registro.resultado.faixa_interpretacao.codigo,
           rotulo: registro.resultado.faixa_interpretacao.rotulo,
@@ -442,6 +449,7 @@ const includeAvaliacao = {
         include: { opcao_pergunta: { orderBy: { ordem: 'asc' as const } } },
       },
       faixa_interpretacao: { orderBy: { minimo: 'asc' as const } },
+      dimensao: { include: { faixa_dimensao: true } },
     },
   },
   resposta: {
@@ -450,7 +458,7 @@ const includeAvaliacao = {
       opcao_pergunta: { select: { texto: true } },
     },
   },
-  resultado: { include: { faixa_interpretacao: true } },
+  resultado: { include: { faixa_interpretacao: true, resultado_dimensao: incluirDimensoes } },
 } as const
 
 function conflitoUnico(erro: unknown): boolean {
@@ -574,6 +582,7 @@ export async function concluirAvaliacao(usuarioId: number, avaliacaoId: number, 
     registro.questionario_versao.faixa_interpretacao,
   )
 
+  const dimensoes = calcularDimensoes(registro.questionario_versao.pergunta, respostas.map(r => ({ perguntaId: r.perguntaId, opcaoId: 'opcaoId' in r && typeof r.opcaoId === 'number' ? r.opcaoId : null })), registro.questionario_versao.dimensao ?? [])
   const concluida = await prisma.$transaction(async (transacao) => {
     await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
     const atual = await transacao.avaliacao.findFirst({
@@ -598,7 +607,7 @@ export async function concluirAvaliacao(usuarioId: number, avaliacaoId: number, 
       throw new ErroAplicacao(409, 'CONFLITO_AVALIACAO', 'O rascunho foi atualizado em outro envio. Recarregue para continuar.')
     }
     await transacao.resultado.create({
-      data: { avaliacao_id: avaliacaoId, pontuacao: calculo.pontuacao, faixa_id: calculo.faixa.id },
+      data: { avaliacao_id: avaliacaoId, pontuacao: calculo.pontuacao, faixa_id: calculo.faixa.id, ...relacaoDimensoes(dimensoes) },
     })
     return transacao.avaliacao.findFirstOrThrow({
       where: { id: avaliacaoId },
@@ -611,4 +620,8 @@ export async function concluirAvaliacao(usuarioId: number, avaliacaoId: number, 
     throw new ErroAplicacao(500, 'RESULTADO_INDISPONIVEL', 'Não foi possível calcular o resultado desta versão.')
   }
   return apresentada
+}
+
+function relacaoDimensoes(itens: ReturnType<typeof calcularDimensoes>) {
+  return itens.length ? { resultado_dimensao: { create: itens.map(d => ({ dimensao_id: d.dimensao_id, faixa_id: d.faixa.id, pontuacao: d.pontuacao })) } } : {}
 }

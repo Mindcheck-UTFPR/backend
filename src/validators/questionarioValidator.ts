@@ -10,6 +10,7 @@ const opcao = z.strictObject({
 
 const pergunta = z.strictObject({
   texto: z.string().trim().min(1, 'Informe o texto da pergunta.'),
+  dimensaoCodigo: z.string().trim().min(1).max(40).nullable().optional().default(null),
   tipo: z.enum(tipos, { error: 'O tipo da pergunta é inválido.' }),
   ordem: z.number().int().max(32767).min(1, 'A ordem da pergunta começa em 1.'),
   obrigatoria: z.boolean().optional().default(true),
@@ -43,7 +44,22 @@ export const criarQuestionarioSchema = z.strictObject({
 export const salvarRascunhoSchema = z.strictObject({
   perguntas: z.array(pergunta),
   faixas: z.array(faixa),
+  dimensoes: z.array(z.strictObject({
+    codigo: z.string().trim().min(1).max(40), nome: z.string().trim().min(1).max(120),
+    ordem: z.number().int().min(1).max(32767), faixas: z.array(faixa),
+  })).max(100).optional().default([]),
 }).superRefine((valor, contexto) => {
+  const dimensoes = new Set<string>(), ordensDimensoes = new Set<number>()
+  for (const d of valor.dimensoes) {
+    if (dimensoes.has(d.codigo) || ordensDimensoes.has(d.ordem)) contexto.addIssue({ code: 'custom', path: ['dimensoes'], message: 'Código e ordem de cada dimensão devem ser únicos.' })
+    dimensoes.add(d.codigo); ordensDimensoes.add(d.ordem)
+    const faixas = new Set<string>()
+    for (const f of d.faixas) {
+      if (faixas.has(f.codigo)) contexto.addIssue({ code: 'custom', path: ['dimensoes'], message: 'Código de faixa repetido na dimensão.' })
+      faixas.add(f.codigo)
+    }
+  }
+  for (const p of valor.perguntas) if (p.dimensaoCodigo && !dimensoes.has(p.dimensaoCodigo)) contexto.addIssue({ code: 'custom', path: ['perguntas'], message: 'Dimensão da pergunta não existe nesta versão.' })
   const ordens = new Set<number>()
   for (const item of valor.perguntas) {
     if (ordens.has(item.ordem)) {
@@ -73,5 +89,5 @@ export const idsVersaoSchema = idsQuestionarioSchema.extend({
 })
 
 export type CriarQuestionarioEntrada = z.infer<typeof criarQuestionarioSchema>
-export type SalvarRascunhoEntrada = z.infer<typeof salvarRascunhoSchema>
+export type SalvarRascunhoEntrada = z.input<typeof salvarRascunhoSchema>
 export type NovaVersaoEntrada = z.infer<typeof novaVersaoSchema>
