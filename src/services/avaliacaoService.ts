@@ -293,6 +293,7 @@ export async function enviarAvaliacao(usuarioId: number, questionarioId: number,
   )
 
   const criada = await prisma.$transaction(async (transacao) => {
+    await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
     const ultima = await transacao.avaliacao.findFirst({
       where: {
         usuario_id: usuarioId,
@@ -575,6 +576,16 @@ export async function concluirAvaliacao(usuarioId: number, avaliacaoId: number, 
   )
 
   const concluida = await prisma.$transaction(async (transacao) => {
+    await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
+    const atual = await transacao.avaliacao.findFirst({
+      where: { id: avaliacaoId, usuario_id: usuarioId }, include: includeAvaliacao,
+    })
+    if (atual?.concluida_em && atual.resultado) return atual
+    const ultima = await transacao.avaliacao.findFirst({
+      where: { usuario_id: usuarioId, concluida_em: { not: null }, questionario_versao: { questionario_id: registro.questionario_versao.questionario_id } },
+      orderBy: { concluida_em: 'desc' }, select: { concluida_em: true },
+    })
+    exigirPrazo(registro.questionario_versao.periodo_reaplicacao_dias, ultima?.concluida_em ?? null)
     const atualizada = await transacao.avaliacao.updateMany({
       where: { id: avaliacaoId, usuario_id: usuarioId, revisao, concluida_em: null },
       data: { revisao: { increment: 1 }, concluida_em: new Date() },

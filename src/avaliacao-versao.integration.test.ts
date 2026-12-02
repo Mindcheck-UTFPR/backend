@@ -54,7 +54,10 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-25 com PostgreSQL', () =>
       expect(atual.body.questionario.versao.id).toBe(v2.id)
 
       await request(app).post(rota + '/avaliacoes').auth(outra.token, { type: 'bearer' }).send(envio).expect(400)
-      const final = await request(app).post(rota + '/avaliacoes').auth(titular.token, { type: 'bearer' }).send(envio).expect(201)
+      const envios = await Promise.all(Array.from({ length: 3 }, () => request(app).post(rota + '/avaliacoes').auth(titular.token, { type: 'bearer' }).send(envio)))
+      expect(envios.map(item => item.status).sort()).toEqual([201, 409, 409])
+      expect(await prisma.avaliacao.count({ where: { usuario_id: titular.id, versao_id: v1.id } })).toBe(1)
+      const final = envios.find(item => item.status === 201)!
       const id = final.body.avaliacao.id
       const gravada = await prisma.avaliacao.findUniqueOrThrow({ where: { id }, include: { resposta: true, resultado: true } })
       expect(gravada).toMatchObject({

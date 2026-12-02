@@ -17,6 +17,7 @@ vi.mock('./config/prisma.js', () => ({
     avaliacao: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     resposta: { deleteMany: vi.fn(), createMany: vi.fn() },
     resultado: { create: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
 }))
