@@ -147,8 +147,8 @@ Alinhado ao seletor mensal do Figma (*"Selecione o mês"* -> ex.: `Outubro de 20
   },
   "evolucaoQuestionarios": [
     {
-      "questionarioCodigo": "PHQ-9",
-      "questionarioNome": "Ansiedade",
+      "questionarioId": 3,
+      "questionarioNome": "Instrumento autorizado",
       "tendencia": "melhorando",
       "marcos": [
         { "etapa": "inicio", "data": "2026-10-02", "pontuacao": 14, "percentual": 50 },
@@ -162,7 +162,7 @@ Alinhado ao seletor mensal do Figma (*"Selecione o mês"* -> ex.: `Outubro de 20
 ```
 
 **Regras de mapeamento com as telas do Figma (`200 OK`):**
-- **Escala de Humor (`serieHumor` e `humorPredominante`):** valores normalizados (`muito_mal`, `mal`, `regular`, `bom`, `muito_bom`) correspondentes às 5 legendas do gráfico no Figma (*Muito mal*, *Mal*, *Regular*, *Bem*, *Muito bem*).
+- **Escala de Humor (`serieHumor` e `humorPredominante`):** valores normalizados (`muito_baixo`, `baixo`, `neutro`, `bom`, `muito_bom`) correspondentes às 5 legendas do gráfico no Figma (*Muito mal*, *Mal*, *Regular*, *Bem*, *Muito bem*).
 - **Gráfico de Sono (`serieSono`):** lista ordenada por `data` crescente; `abaixoMinimo: true` quando `horas < 6` (destaque visual *"Barras claras: noites com menos de 6h de sono"*).
 - **Barras de Fatores (`estudou` e `atividadeFisica`):** retorna `diasSim`, `diasNao` e `totalDiasPeriodo` para renderizar `18/30 dias` e `12/30 dias`.
 - **Resultados de questionários (`evolucaoQuestionarios`):** agrupa as avaliações concluídas do usuário no período por questionário, retornando até 3 marcos (`inicio`, `meio`, `fim`) com `pontuacao` inteira original e `percentual` (0–100), além de `tendencia` (`melhorando` | `atencao` | `estavel`).
@@ -207,7 +207,7 @@ Alinhado ao seletor mensal do Figma (*"Selecione o mês"* -> ex.: `Outubro de 20
 }
 ```
 
-- Os itens são ordenados de forma decrescente pela data/instante de referência (`data` / `criadoEm`).
+- Os itens são ordenados de forma decrescente por `data`, depois por `criadoEm`, `tipo` e `id`, com desempate estável antes de aplicar paginação. Buscar `limite + 1` após unir os tipos, não paginar cada tabela separadamente.
 - O campo `observacao` (`eventos`) não é retornado na listagem resumida para manter o payload leve; para detalhes completos de um check-in, o cliente consome `GET /checkins/:id`.
 
 ---
@@ -233,3 +233,10 @@ Alinhado ao seletor mensal do Figma (*"Selecione o mês"* -> ex.: `Outubro de 20
    - **Com dados:** retorna `serieHumor`, `serieSono` (com flag `abaixoMinimo`), `fatores` e `evolucaoQuestionarios`.
 5. **Paginação consistente:** Validar cálculo de `temProxima` (`true` quando há `limite + 1` itens) e filtro `tipo` (`todos`, `checkin`, `avaliacao`).
 6. **Privacidade:** Verificar header `Cache-Control: no-store` e garantir ausência de dados pessoais nos logs.
+## Precisões do contrato após CR
+
+- Intensidade é opcional: médias consideram somente valores não nulos; nenhum valor informado resulta em `null`, nunca em zero ou em um valor inferido do humor.
+- Um período de até 365 dias inclui as duas pontas: `dataFim - dataInicio + 1 <= 365`.
+- O histórico sem filtros usa o mês corrente, como o resumo. Meses futuros são recusados; mês corrente termina em hoje.
+- `questionarioId` identifica o instrumento: o schema atual não possui código de questionário. Os nomes nos exemplos não autorizam conteúdo clínico.
+- A tendência entre versões ou instrumentos distintos não deve ser inferida por comparar pontuações brutas. A direção e a escala exigem regras aprovadas; até isso existir, omitir a tendência/percentual e retornar pontuação e faixa da versão original. Os campos exemplificados não criam um novo motor de pontuação.
