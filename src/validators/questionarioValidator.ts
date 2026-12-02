@@ -31,7 +31,7 @@ const faixa = z.strictObject({
   codigo: z.string().trim().min(1).max(40),
   rotulo: z.string().trim().min(1).max(80),
   textoOrientativo: z.string().trim().min(1, 'Informe o texto orientativo da faixa.'),
-})
+}).refine(f => f.maximo >= f.minimo, { path: ['maximo'], message: 'O máximo da faixa não pode ser menor que o mínimo.' })
 
 export const criarQuestionarioSchema = z.strictObject({
   nome: z.string().trim().min(1, 'Informe o nome do questionário.').max(80),

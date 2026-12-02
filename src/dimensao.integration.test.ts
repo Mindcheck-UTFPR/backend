@@ -33,6 +33,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-63 — dimensões version
       questionarioId = q.id
       const v1 = q.versoes[0].id, rota = `/admin/questionarios/${q.id}/versoes/${v1}`
       await request(app).put(rota).auth(u.token, { type: 'bearer' }).send(entrada).expect(403)
+      await request(app).put(rota).auth(admin.token, { type: 'bearer' }).send({ ...entrada, dimensoes: [{ ...entrada.dimensoes[0], faixas: [faixa(2, 1)] }] }).expect(400)
       const invalida = { ...entrada, dimensoes: [{ ...entrada.dimensoes[0], faixas: [faixa(2, 2)] }, entrada.dimensoes[1]] }
       await request(app).put(rota).auth(admin.token, { type: 'bearer' }).send(invalida).expect(200)
       const recusada = await request(app).post(rota + '/publicar').auth(admin.token, { type: 'bearer' }).expect(400)
