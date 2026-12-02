@@ -59,14 +59,18 @@ export function falhasDePublicacao(versao: EstruturaPublicacao): { campo: string
     const maximo = fechadas.length === 0
       ? 0
       : fechadas.reduce((soma, pergunta) => soma + Math.max(...pergunta.opcoes.map((opcao) => opcao.valor_numerico)), 0)
-    let descoberta = false
-    for (let valor = minimo; valor <= maximo; valor += 1) {
-      const faixasDoValor = versao.faixas.filter((faixa) => valor >= faixa.minimo && valor <= faixa.maximo)
-      if (faixasDoValor.length !== 1) {
-        descoberta = true
-        break
-      }
+    // Soma e faixas são SMALLINT no PostgreSQL. Validar sem percorrer cada ponto.
+    if (minimo < -32768 || maximo > 32767) {
+      falhas.push({ campo: 'faixas', mensagem: 'A soma deve caber no intervalo de -32768 a 32767.' })
     }
+    let proximo = minimo
+    for (const faixa of ordenadas) {
+      if (faixa.maximo < proximo) continue
+      if (faixa.minimo > proximo) break
+      proximo = faixa.maximo + 1
+      if (proximo > maximo) break
+    }
+    const descoberta = proximo <= maximo
     if (descoberta) {
       falhas.push({
         campo: 'faixas',

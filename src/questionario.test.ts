@@ -18,6 +18,7 @@ vi.mock('./config/prisma.js', () => ({
     pergunta: { deleteMany: vi.fn(), create: vi.fn() },
     faixa_interpretacao: { deleteMany: vi.fn(), createMany: vi.fn() },
     publicacao_questionario: { create: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
 }))
@@ -152,7 +153,8 @@ describe('cadastro de questionário pelo administrador', () => {
       codigo: 'VERSAO_IMUTAVEL',
       mensagem: 'Versão publicada não pode ser alterada. Crie uma nova versão.',
     })
-    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.pergunta.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.questionario_versao.update).not.toHaveBeenCalled()
   })
 
   it('recusa publicar um rascunho sem perguntas', async () => {
@@ -171,6 +173,7 @@ describe('cadastro de questionário pelo administrador', () => {
     expect(resposta.status).toBe(400)
     expect(resposta.body.erro.codigo).toBe('PUBLICACAO_INVALIDA')
     expect(resposta.body.erro.detalhes.length).toBeGreaterThan(0)
-    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.publicacao_questionario.create).not.toHaveBeenCalled()
+    expect(prisma.questionario_versao.update).not.toHaveBeenCalled()
   })
 })

@@ -110,8 +110,8 @@ async function carregarQuestionario(questionarioId: number) {
   return registro
 }
 
-async function carregarVersao(questionarioId: number, versaoId: number) {
-  const versao = await prisma.questionario_versao.findUnique({
+async function carregarVersao(questionarioId: number, versaoId: number, transacao: Prisma.TransactionClient) {
+  const versao = await transacao.questionario_versao.findUnique({
     where: { id: versaoId },
     include: versaoCompleta,
   })
@@ -156,10 +156,11 @@ export async function criarQuestionario(entrada: CriarQuestionarioEntrada) {
 }
 
 export async function salvarRascunho(questionarioId: number, versaoId: number, entrada: SalvarRascunhoEntrada) {
-  const versao = await carregarVersao(questionarioId, versaoId)
-  exigirVersaoEditavel(versao)
-
   await prisma.$transaction(async (transacao) => {
+    // Mesma linha bloqueada na edição e na publicação; a verificação deve ocorrer depois do lock.
+    await transacao.$queryRaw`SELECT id FROM questionario WHERE id = ${questionarioId} FOR UPDATE`
+    const versao = await carregarVersao(questionarioId, versaoId, transacao)
+    exigirVersaoEditavel(versao)
     await transacao.pergunta.deleteMany({ where: { versao_id: versaoId } })
     await transacao.faixa_interpretacao.deleteMany({ where: { versao_id: versaoId } })
     for (const item of entrada.perguntas) {
@@ -198,7 +199,9 @@ export async function salvarRascunho(questionarioId: number, versaoId: number, e
 }
 
 export async function publicarVersao(questionarioId: number, versaoId: number, administradorId: number) {
-  const versao = await carregarVersao(questionarioId, versaoId)
+  await prisma.$transaction(async (transacao) => {
+    await transacao.$queryRaw`SELECT id FROM questionario WHERE id = ${questionarioId} FOR UPDATE`
+    const versao = await carregarVersao(questionarioId, versaoId, transacao)
   exigirVersaoEditavel(versao)
 
   const falhas = falhasDePublicacao({
@@ -214,7 +217,6 @@ export async function publicarVersao(questionarioId: number, versaoId: number, a
   }
 
   const publicadaEm = new Date()
-  await prisma.$transaction(async (transacao) => {
     await transacao.questionario_versao.updateMany({
       where: { questionario_id: questionarioId, ativa: true },
       data: { ativa: false },
