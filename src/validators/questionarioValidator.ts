@@ -4,14 +4,14 @@ const tipos = ['escala', 'polar', 'escolha_unica', 'aberta'] as const
 
 const opcao = z.strictObject({
   texto: z.string().trim().min(1, 'Informe o texto da alternativa.').max(200),
-  valorNumerico: z.number().int('O peso da alternativa deve ser inteiro.'),
-  ordem: z.number().int().min(1, 'A ordem da alternativa começa em 1.'),
+  valorNumerico: z.number().int('O peso da alternativa deve ser inteiro.').min(-32768).max(32767),
+  ordem: z.number().int().max(32767).min(1, 'A ordem da alternativa começa em 1.'),
 })
 
 const pergunta = z.strictObject({
   texto: z.string().trim().min(1, 'Informe o texto da pergunta.'),
   tipo: z.enum(tipos, { error: 'O tipo da pergunta é inválido.' }),
-  ordem: z.number().int().min(1, 'A ordem da pergunta começa em 1.'),
+  ordem: z.number().int().max(32767).min(1, 'A ordem da pergunta começa em 1.'),
   obrigatoria: z.boolean().optional().default(true),
   opcoes: z.array(opcao).optional().default([]),
 }).superRefine((valor, contexto) => {
@@ -25,8 +25,8 @@ const pergunta = z.strictObject({
 })
 
 const faixa = z.strictObject({
-  minimo: z.number().int(),
-  maximo: z.number().int(),
+  minimo: z.number().int().min(-32768).max(32767),
+  maximo: z.number().int().min(-32768).max(32767),
   codigo: z.string().trim().min(1).max(40),
   rotulo: z.string().trim().min(1).max(80),
   textoOrientativo: z.string().trim().min(1, 'Informe o texto orientativo da faixa.'),
@@ -35,9 +35,9 @@ const faixa = z.strictObject({
 export const criarQuestionarioSchema = z.strictObject({
   nome: z.string().trim().min(1, 'Informe o nome do questionário.').max(80),
   descricao: z.string().trim().min(1).nullable().optional().default(null),
-  ordem: z.number().int().min(1, 'A ordem do questionário começa em 1.'),
+  ordem: z.number().int().max(32767).min(1, 'A ordem do questionário começa em 1.'),
   versao: z.string().trim().min(1, 'Informe a versão.').max(20),
-  periodoReaplicacaoDias: z.number().int().positive('O prazo de reaplicação deve ser maior que zero.'),
+  periodoReaplicacaoDias: z.number().int().max(32767).positive('O prazo de reaplicação deve ser maior que zero.'),
 })
 
 export const salvarRascunhoSchema = z.strictObject({

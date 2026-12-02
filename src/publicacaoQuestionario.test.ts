@@ -19,6 +19,18 @@ function estruturaPhq9(): EstruturaPublicacao {
 }
 
 describe('validação da publicação (MIND-59)', () => {
+  it('recusa soma que estoura SMALLINT e valida faixa extensa sem laço por ponto', () => {
+    const falhas = falhasDePublicacao({
+      periodo_reaplicacao_dias: 1,
+      perguntas: [{ tipo: 'escala', opcoes: [{ valor_numerico: -32768 }, { valor_numerico: 32767 }] }, { tipo: 'escala', opcoes: [{ valor_numerico: 32767 }] }],
+      faixas: [{ minimo: -1, maximo: 65534 }],
+    })
+    expect(falhas).toContainEqual({ campo: 'faixas', mensagem: 'A soma deve caber no intervalo de -32768 a 32767.' })
+  })
+
+  it('recusa lacuna entre faixas mesmo com os limites extremos cobertos', () => {
+    expect(falhasDePublicacao({ periodo_reaplicacao_dias: 1, perguntas: [{ tipo: 'escala', opcoes: [{ valor_numerico: 0 }, { valor_numerico: 10 }] }], faixas: [{ minimo: 0, maximo: 4 }, { minimo: 6, maximo: 10 }] })).toHaveLength(1)
+  })
   it('aceita a estrutura do PHQ-9', () => {
     expect(falhasDePublicacao(estruturaPhq9())).toEqual([])
   })
