@@ -32,7 +32,7 @@ compose exec -T postgres pg_dump -U mindcheck -d mindcheck -Fc < /dev/null > "$b
 test -s "$backup"
 compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/001-usuario-papel.sql"
 compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/002-checkin-intensidade-opcional.sql"
-for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql; do
+for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql; do
   compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/$patch"
 done
 if ! compose up -d --wait --wait-timeout 180; then

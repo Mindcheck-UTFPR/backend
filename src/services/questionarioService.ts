@@ -2,10 +2,13 @@ import { Prisma, type faixa_interpretacao, type opcao_pergunta, type pergunta, t
 import { prisma } from '../config/prisma.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
 import { exigirVersaoEditavel } from './versaoQuestionarioService.js'
+import { falhasDasDimensoes, type DimensaoPontuavel } from './dimensaoService.js'
 import { falhasDePublicacao } from './publicacaoQuestionarioService.js'
+import { salvarRascunhoSchema } from '../validators/questionarioValidator.js'
 import type { CriarQuestionarioEntrada, NovaVersaoEntrada, SalvarRascunhoEntrada } from '../validators/questionarioValidator.js'
 
 const versaoCompleta = {
+  dimensao: { orderBy: { ordem: 'asc' as const }, include: { faixa_dimensao: true } },
   pergunta: {
     orderBy: { ordem: 'asc' as const },
     include: { opcao_pergunta: { orderBy: { ordem: 'asc' as const } } },
@@ -14,6 +17,7 @@ const versaoCompleta = {
 }
 
 type VersaoCarregada = questionario_versao & {
+  dimensao?: DimensaoPontuavel[]
   pergunta: (pergunta & { opcao_pergunta: opcao_pergunta[] })[]
   faixa_interpretacao: faixa_interpretacao[]
 }
@@ -25,7 +29,12 @@ function apresentarVersao(versao: VersaoCarregada) {
     ativa: versao.ativa,
     publicadaEm: versao.publicada_em ? versao.publicada_em.toISOString() : null,
     periodoReaplicacaoDias: versao.periodo_reaplicacao_dias,
+    dimensoes: (versao.dimensao ?? []).map(d => ({
+      codigo: d.codigo, nome: d.nome, ordem: d.ordem,
+      faixas: d.faixa_dimensao.map(f => ({ minimo: f.minimo, maximo: f.maximo, codigo: f.codigo, rotulo: f.rotulo, textoOrientativo: f.texto_orientativo })),
+    })),
     perguntas: versao.pergunta.map((item) => ({
+      dimensaoCodigo: versao.dimensao?.find(d => d.id === item.dimensao_id)?.codigo ?? null,
       id: item.id,
       texto: item.texto,
       tipo: item.tipo,
@@ -155,7 +164,8 @@ export async function criarQuestionario(entrada: CriarQuestionarioEntrada) {
   }
 }
 
-export async function salvarRascunho(questionarioId: number, versaoId: number, entrada: SalvarRascunhoEntrada) {
+export async function salvarRascunho(questionarioId: number, versaoId: number, dados: SalvarRascunhoEntrada) {
+  const entrada = salvarRascunhoSchema.parse(dados)
   await prisma.$transaction(async (transacao) => {
     // Mesma linha bloqueada na edição e na publicação; a verificação deve ocorrer depois do lock.
     await transacao.$queryRaw`SELECT id FROM questionario WHERE id = ${questionarioId} FOR UPDATE`
@@ -163,10 +173,22 @@ export async function salvarRascunho(questionarioId: number, versaoId: number, e
     exigirVersaoEditavel(versao)
     await transacao.pergunta.deleteMany({ where: { versao_id: versaoId } })
     await transacao.faixa_interpretacao.deleteMany({ where: { versao_id: versaoId } })
+    const idsDimensoes = new Map<string, number>()
+    if ((versao.dimensao ?? []).length || entrada.dimensoes.length) {
+      await transacao.dimensao.deleteMany({ where: { versao_id: versaoId } })
+      for (const d of entrada.dimensoes) {
+        const criada = await transacao.dimensao.create({ data: {
+          versao_id: versaoId, codigo: d.codigo, nome: d.nome, ordem: d.ordem,
+          faixa_dimensao: { create: d.faixas.map(f => ({ minimo: f.minimo, maximo: f.maximo, codigo: f.codigo, rotulo: f.rotulo, texto_orientativo: f.textoOrientativo })) },
+        } })
+        idsDimensoes.set(d.codigo, criada.id)
+      }
+    }
     for (const item of entrada.perguntas) {
       await transacao.pergunta.create({
         data: {
           versao_id: versaoId,
+          dimensao_id: item.dimensaoCodigo ? idsDimensoes.get(item.dimensaoCodigo) : null,
           texto: item.texto,
           tipo: item.tipo,
           ordem: item.ordem,
@@ -212,6 +234,7 @@ export async function publicarVersao(questionarioId: number, versaoId: number, a
     })),
     faixas: versao.faixa_interpretacao.map((faixa) => ({ minimo: faixa.minimo, maximo: faixa.maximo })),
   })
+  falhas.push(...falhasDasDimensoes(versao.pergunta, versao.dimensao ?? []))
   if (falhas.length > 0) {
     throw new ErroAplicacao(400, 'PUBLICACAO_INVALIDA', 'A versão não está completa para publicação.', falhas)
   }
@@ -241,37 +264,46 @@ export async function criarNovaVersao(questionarioId: number, entrada: NovaVersa
   }
 
   try {
-    await prisma.questionario_versao.create({
-      data: {
-        questionario_id: questionarioId,
-        versao: entrada.versao,
-        ativa: false,
-        periodo_reaplicacao_dias: origem.periodo_reaplicacao_dias,
-        pergunta: {
-          create: origem.pergunta.map((item) => ({
-            texto: item.texto,
-            tipo: item.tipo,
-            ordem: item.ordem,
-            obrigatoria: item.obrigatoria,
-            opcao_pergunta: {
-              create: item.opcao_pergunta.map((opcao) => ({
-                texto: opcao.texto,
-                valor_numerico: opcao.valor_numerico,
-                ordem: opcao.ordem,
-              })),
-            },
-          })),
+    await prisma.$transaction(async (transacao) => {
+      const nova = await transacao.questionario_versao.create({
+        data: {
+          questionario_id: questionarioId,
+          versao: entrada.versao,
+          ativa: false,
+          periodo_reaplicacao_dias: origem.periodo_reaplicacao_dias,
+          pergunta: {
+            create: origem.pergunta.map((item) => ({
+              texto: item.texto,
+              tipo: item.tipo,
+              ordem: item.ordem,
+              obrigatoria: item.obrigatoria,
+              opcao_pergunta: {
+                create: item.opcao_pergunta.map((opcao) => ({
+                  texto: opcao.texto,
+                  valor_numerico: opcao.valor_numerico,
+                  ordem: opcao.ordem,
+                })),
+              },
+            })),
+          },
+          faixa_interpretacao: {
+            create: origem.faixa_interpretacao.map((faixa) => ({
+              minimo: faixa.minimo,
+              maximo: faixa.maximo,
+              codigo: faixa.codigo,
+              rotulo: faixa.rotulo,
+              texto_orientativo: faixa.texto_orientativo,
+            })),
+          },
         },
-        faixa_interpretacao: {
-          create: origem.faixa_interpretacao.map((faixa) => ({
-            minimo: faixa.minimo,
-            maximo: faixa.maximo,
-            codigo: faixa.codigo,
-            rotulo: faixa.rotulo,
-            texto_orientativo: faixa.texto_orientativo,
-          })),
-        },
-      },
+      })
+      for (const d of origem.dimensao ?? []) {
+        const copiada = await transacao.dimensao.create({ data: {
+          versao_id: nova.id, codigo: d.codigo, nome: d.nome, ordem: d.ordem,
+          faixa_dimensao: { create: d.faixa_dimensao.map(f => ({ minimo: f.minimo, maximo: f.maximo, codigo: f.codigo, rotulo: f.rotulo, texto_orientativo: f.texto_orientativo })) },
+        } })
+        await transacao.pergunta.updateMany({ where: { versao_id: nova.id, ordem: { in: origem.pergunta.filter(p => p.dimensao_id === d.id).map(p => p.ordem) } }, data: { dimensao_id: copiada.id } })
+      }
     })
   } catch (erro) {
     if (conflitoUnico(erro)) {
