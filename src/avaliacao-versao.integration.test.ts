@@ -36,6 +36,7 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-25 com PostgreSQL', () =>
     try {
       const titular = await conta()
       const outra = await conta()
+      const retomada = await conta()
       const q = await prisma.questionario.create({ data: { nome: 'Teste ' + randomUUID(), ordem: 1 } })
       questionarioId = q.id
       const v1 = await versao(q.id, '1', 2)
@@ -47,11 +48,18 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-25 com PostgreSQL', () =>
       const pergunta = formulario.versao.perguntas[0]
       const resposta = { perguntaId: pergunta.id, opcaoId: pergunta.opcoes[0].id }
       const envio = { comprovanteVersao: formulario.comprovanteVersao, respostas: [resposta] }
+      const rascunho = await request(app).post(rota + '/rascunho').auth(retomada.token, { type: 'bearer' }).expect(201)
 
       await prisma.questionario_versao.update({ where: { id: v1.id }, data: { ativa: false } })
       const v2 = await versao(q.id, '2', 7)
       const atual = await request(app).get(rota).auth(titular.token, { type: 'bearer' }).expect(200)
       expect(atual.body.questionario.versao.id).toBe(v2.id)
+      const catalogo = await request(app).get('/questionarios').auth(retomada.token, { type: 'bearer' }).expect(200)
+      expect(catalogo.body.questionarios.find((item: { id: number }) => item.id === q.id).rascunhoId).toBe(rascunho.body.avaliacao.id)
+      const detalhe = await request(app).get(rota).auth(retomada.token, { type: 'bearer' }).expect(200)
+      expect(detalhe.body.questionario.rascunho.id).toBe(rascunho.body.avaliacao.id)
+      const retomar = await request(app).get('/avaliacoes/' + rascunho.body.avaliacao.id).auth(retomada.token, { type: 'bearer' }).expect(200)
+      expect(retomar.body.avaliacao.versao).toMatchObject({ id: v1.id, numero: '1', perguntas: [{ id: pergunta.id }] })
 
       await request(app).post(rota + '/avaliacoes').auth(outra.token, { type: 'bearer' }).send(envio).expect(400)
       const envios = await Promise.all(Array.from({ length: 3 }, () => request(app).post(rota + '/avaliacoes').auth(titular.token, { type: 'bearer' }).send(envio)))
@@ -59,6 +67,9 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-25 com PostgreSQL', () =>
       expect(await prisma.avaliacao.count({ where: { usuario_id: titular.id, versao_id: v1.id } })).toBe(1)
       const final = envios.find(item => item.status === 201)!
       const id = final.body.avaliacao.id
+      const consulta = await request(app).get('/avaliacoes/' + id).auth(titular.token, { type: 'bearer' }).expect(200)
+      expect(consulta.body.avaliacao.versao).toMatchObject({ id: v1.id, numero: '1', perguntas: [{ id: pergunta.id }] })
+      expect(consulta.body.avaliacao.questionarioNome).toBe(q.nome)
       const gravada = await prisma.avaliacao.findUniqueOrThrow({ where: { id }, include: { resposta: true, resultado: true } })
       expect(gravada).toMatchObject({
         usuario_id: titular.id, versao_id: v1.id, concluida_em: expect.any(Date),

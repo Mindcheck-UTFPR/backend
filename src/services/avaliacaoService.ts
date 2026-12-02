@@ -48,7 +48,7 @@ async function ultimaConclusaoEm(usuarioId: number, questionarioId: number) {
   return ultima?.concluida_em ?? null
 }
 
-function apresentarPerguntas(versao: Awaited<ReturnType<typeof carregarPublicado>>['versao']) {
+function apresentarPerguntas(versao: Pick<Awaited<ReturnType<typeof carregarPublicado>>['versao'], 'pergunta'>) {
   return versao.pergunta.map((pergunta) => ({
     id: pergunta.id,
     texto: pergunta.texto,
@@ -165,7 +165,7 @@ export async function listarParaResponder(usuarioId: number) {
     const versao = registro.questionario_versao[0]
     if (!versao) return []
     const rascunho = rascunhoPorQuestionario.get(registro.id)
-    const rascunhoId = rascunho?.versaoId === versao.id ? rascunho.id : null
+    const rascunhoId = rascunho?.id ?? null
     const prazo = disponibilidade(conclusaoPorQuestionario.get(registro.id) ?? null, versao.periodo_reaplicacao_dias)
     return [{
       id: registro.id,
@@ -188,7 +188,8 @@ export async function detalharParaResponder(usuarioId: number, questionarioId: n
   const { questionario, versao } = await carregarPublicado(questionarioId)
   const prazo = disponibilidade(await ultimaConclusaoEm(usuarioId, questionarioId), versao.periodo_reaplicacao_dias)
   const rascunho = await prisma.avaliacao.findFirst({
-    where: { usuario_id: usuarioId, versao_id: versao.id, concluida_em: null },
+    where: { usuario_id: usuarioId, questionario_versao: { questionario_id: questionarioId }, concluida_em: null },
+    orderBy: { criado_em: 'desc' },
     include: includeAvaliacao,
   })
   return {
@@ -415,28 +416,26 @@ export async function resultadoAtual(usuarioId: number, questionarioId: number) 
 
 export async function consultarAvaliacao(usuarioId: number, avaliacaoId: number) {
   const registro = await prisma.avaliacao.findFirst({
-    where: { id: avaliacaoId, usuario_id: usuarioId },
-    include: {
-      questionario_versao: { select: { questionario_id: true } },
-      resposta: {
-        include: {
-          pergunta: { select: { ordem: true } },
-          opcao_pergunta: { select: { texto: true } },
-        },
-      },
-      resultado: { include: { faixa_interpretacao: true } },
-    },
+    where: { id: avaliacaoId, usuario_id: usuarioId }, include: includeAvaliacao,
   })
-  if (!registro) {
-    throw new ErroAplicacao(404, 'AVALIACAO_NAO_ENCONTRADA', 'Avaliação não encontrada.')
+  if (!registro) throw new ErroAplicacao(404, 'AVALIACAO_NAO_ENCONTRADA', 'Avaliação não encontrada.')
+  return {
+    ...apresentarAvaliacao(registro),
+    questionarioNome: registro.questionario_versao.questionario?.nome,
+    versao: registro.questionario_versao.pergunta ? {
+      id: registro.versao_id,
+      numero: registro.questionario_versao.versao,
+      perguntas: apresentarPerguntas(registro.questionario_versao),
+    } : undefined,
   }
-  return apresentarAvaliacao(registro)
 }
 
 const includeAvaliacao = {
   questionario_versao: {
     select: {
       questionario_id: true,
+      versao: true,
+      questionario: { select: { nome: true } },
       periodo_reaplicacao_dias: true,
       pergunta: {
         orderBy: { ordem: 'asc' as const },
