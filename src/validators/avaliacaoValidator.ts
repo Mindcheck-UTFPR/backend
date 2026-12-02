@@ -23,6 +23,7 @@ function respostasUnicas(valor: { respostas: { perguntaId: number }[] }, context
 }
 
 export const enviarAvaliacaoSchema = z.strictObject({
+  comprovanteVersao: z.string().min(1).max(2048).optional(),
   respostas,
 }).superRefine(respostasUnicas)
 

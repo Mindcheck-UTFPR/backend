@@ -5,6 +5,8 @@ import type { EnviarAvaliacaoEntrada, SalvarRascunhoAvaliacaoEntrada } from '../
 import { calcularPontuacao } from './pontuacaoService.js'
 import { disponibilidade } from './reaplicacaoService.js'
 
+import { emitirComprovanteVersao, lerComprovanteVersao } from '../utils/tokens.js'
+
 const versaoPublicada = {
   where: { ativa: true, publicada_em: { not: null } },
   include: {
@@ -16,14 +18,15 @@ const versaoPublicada = {
   },
 }
 
-async function carregarPublicado(questionarioId: number) {
+async function carregarPublicado(questionarioId: number, versaoId?: number) {
+  const filtro = versaoId === undefined ? versaoPublicada.where : { id: versaoId, publicada_em: { not: null } }
   const registro = await prisma.questionario.findFirst({
     where: {
       id: questionarioId,
       ativo: true,
-      questionario_versao: { some: { ativa: true, publicada_em: { not: null } } },
+      questionario_versao: { some: filtro },
     },
-    include: { questionario_versao: versaoPublicada },
+    include: { questionario_versao: { ...versaoPublicada, where: filtro } },
   })
   const versao = registro?.questionario_versao[0]
   if (!registro || !versao) {
@@ -192,6 +195,7 @@ export async function detalharParaResponder(usuarioId: number, questionarioId: n
     id: questionario.id,
     nome: questionario.nome,
     descricao: questionario.descricao,
+    comprovanteVersao: await emitirComprovanteVersao(usuarioId, questionarioId, versao.id),
     versao: {
       id: versao.id,
       versao: versao.versao,
@@ -252,7 +256,15 @@ function apresentarAvaliacao(registro: {
 }
 
 export async function enviarAvaliacao(usuarioId: number, questionarioId: number, entrada: EnviarAvaliacaoEntrada) {
-  const { versao } = await carregarPublicado(questionarioId)
+  let versaoId: number | undefined
+  if (entrada.comprovanteVersao !== undefined) {
+    try {
+      versaoId = await lerComprovanteVersao(entrada.comprovanteVersao, usuarioId, questionarioId)
+    } catch {
+      throw new ErroAplicacao(400, 'ENTRADA_INVALIDA', 'Comprovante de versão inválido.')
+    }
+  }
+  const { versao } = await carregarPublicado(questionarioId, versaoId)
   const rascunhoAberto = await prisma.avaliacao.findFirst({
     where: { usuario_id: usuarioId, versao_id: versao.id, concluida_em: null },
     select: { id: true },

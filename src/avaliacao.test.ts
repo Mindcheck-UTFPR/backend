@@ -156,6 +156,38 @@ describe('envio da avaliação', () => {
     expect(JSON.stringify(resposta.body)).not.toContain('valor_numerico')
   })
 
+  it('usa a versão apresentada mesmo depois de uma nova publicação', async () => {
+    const token = await emitirAccessToken(estudante, 4)
+    const original = { id: 3, nome: 'Teste', descricao: null, questionario_versao: [versaoPublicada] }
+    vi.mocked(prisma.questionario.findFirst).mockResolvedValueOnce(original as never)
+    const abertura = await request(app).get('/questionarios/3').auth(token, { type: 'bearer' })
+    expect(abertura.status).toBe(200)
+    const comprovanteVersao = abertura.body.questionario.comprovanteVersao
+    expect(typeof comprovanteVersao).toBe('string')
+
+    // Agora a busca pela ativa encontra v2. Só a busca pelo ID original recupera v1.
+    vi.mocked(prisma.questionario.findFirst).mockImplementation((async (consulta: {
+      include: { questionario_versao: { where: { id?: number } } }
+    }) => consulta.include.questionario_versao.where.id === 11 ? original : {
+      ...original, questionario_versao: [{ ...versaoPublicada, id: 12, pergunta: [] }],
+    }) as never)
+    vi.mocked(prisma.avaliacao.create).mockResolvedValue({
+      id: 20, versao_id: 11, criado_em: new Date(), questionario_versao: { questionario_id: 3 },
+      resposta: [], resultado: { pontuacao: 1, faixa_interpretacao: versaoPublicada.faixa_interpretacao[1] },
+    } as never)
+    const corpo = { comprovanteVersao, respostas: [{ perguntaId: 1, opcaoId: 5 }] }
+    const outroToken = await emitirAccessToken(outro, 5)
+    const indevido = await request(app).post('/questionarios/3/avaliacoes').auth(outroToken, { type: 'bearer' }).send(corpo)
+    expect(indevido.status).toBe(400)
+    expect(prisma.avaliacao.create).not.toHaveBeenCalled()
+
+    const envio = await request(app).post('/questionarios/3/avaliacoes').auth(token, { type: 'bearer' }).send(corpo)
+    expect(envio.status).toBe(201)
+    expect(prisma.avaliacao.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ usuario_id: 7, versao_id: 11, resultado: { create: { pontuacao: 1, faixa_id: 9 } } }),
+    }))
+  })
+
   it('recusa o envio sem a pergunta fechada', async () => {
     const token = await emitirAccessToken(estudante, 4)
     vi.mocked(prisma.questionario.findFirst).mockResolvedValue({
