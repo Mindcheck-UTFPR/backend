@@ -22,6 +22,25 @@ export async function verificarAccessToken(token: string) {
   return identidade(payload)
 }
 
+// Comprova qual versão o servidor apresentou ao usuário no início da resposta.
+export function emitirComprovanteVersao(usuarioId: number, questionarioId: number, versaoId: number) {
+  return new SignJWT({ questionarioId, versaoId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer('mindcheck')
+    .setAudience('mindcheck-avaliacao')
+    .setSubject(String(usuarioId))
+    .sign(segredo)
+}
+
+export async function lerComprovanteVersao(token: string, usuarioId: number, questionarioId: number) {
+  const { payload } = await jwtVerify(token, segredo, {
+    algorithms: ['HS256'], issuer: 'mindcheck', audience: 'mindcheck-avaliacao', subject: String(usuarioId),
+  })
+  if (payload.questionarioId !== questionarioId || typeof payload.versaoId !== 'number' ||
+      !Number.isSafeInteger(payload.versaoId) || payload.versaoId < 1) throw new Error('Versão inválida')
+  return payload.versaoId
+}
+
 function identidade(payload: JWTPayload) {
   if (!payload.sub || !Number.isSafeInteger(Number(payload.sub)) || Number(payload.sub) < 1 ||
     !Number.isSafeInteger(payload.sid) || Number(payload.sid) < 1) throw new Error('Token inválido')
