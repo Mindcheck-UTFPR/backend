@@ -3,6 +3,7 @@ import { AdministracaoController } from '../controllers/administracaoController.
 import { QuestionarioController } from '../controllers/questionarioController.js'
 import { CadastroController, LoginController } from '../controllers/autenticacaoController.js'
 import { CheckinController } from '../controllers/checkinController.js'
+import { PerfilController } from '../controllers/perfilController.js'
 import { autenticacaoMiddleware } from '../middlewares/autenticacaoMiddleware.js'
 import { autorizacaoAdminMiddleware } from '../middlewares/autorizacaoMiddleware.js'
 import { SessaoController } from '../controllers/sessaoController.js'
@@ -17,11 +18,14 @@ const oRotas = Router()
 /** Autenticação */
 const oRotasAutenticacao = Router()
 const sessaoController = new SessaoController()
+const perfilController = new PerfilController()
 oRotasAutenticacao.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
 oRotasAutenticacao.get('/config', (_request, response) => { response.json({ termosVersao: env.TERMOS_VERSAO, termosUrl: env.TERMOS_URL }) })
 oRotasAutenticacao.post('/cadastro', oCadastroController.handle)
 oRotasAutenticacao.post('/login', oLoginController.handle)
 oRotasAutenticacao.get('/me', sessaoController.me)
+oRotasAutenticacao.patch('/me', perfilController.editar)
+oRotasAutenticacao.post('/senha', perfilController.alterarSenha)
 oRotasAutenticacao.post('/refresh', sessaoController.refresh)
 oRotasAutenticacao.post('/logout', sessaoController.logout)
 
