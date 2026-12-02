@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../config/prisma.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
 import type { EnviarAvaliacaoEntrada, SalvarRascunhoAvaliacaoEntrada } from '../validators/avaliacaoValidator.js'
@@ -18,9 +18,9 @@ const versaoPublicada = {
   },
 }
 
-async function carregarPublicado(questionarioId: number, versaoId?: number) {
+async function carregarPublicado(questionarioId: number, versaoId?: number, cliente: Prisma.TransactionClient = prisma) {
   const filtro = versaoId === undefined ? versaoPublicada.where : { id: versaoId, publicada_em: { not: null } }
-  const registro = await prisma.questionario.findFirst({
+  const registro = await cliente.questionario.findFirst({
     where: {
       id: questionarioId,
       ativo: true,
@@ -35,8 +35,8 @@ async function carregarPublicado(questionarioId: number, versaoId?: number) {
   return { questionario: registro, versao }
 }
 
-async function ultimaConclusaoEm(usuarioId: number, questionarioId: number) {
-  const ultima = await prisma.avaliacao.findFirst({
+async function ultimaConclusaoEm(usuarioId: number, questionarioId: number, cliente: Prisma.TransactionClient = prisma) {
+  const ultima = await cliente.avaliacao.findFirst({
     where: {
       usuario_id: usuarioId,
       concluida_em: { not: null },
@@ -295,6 +295,11 @@ export async function enviarAvaliacao(usuarioId: number, questionarioId: number,
 
   const criada = await prisma.$transaction(async (transacao) => {
     await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
+    const aberto = await transacao.avaliacao.findFirst({
+      where: { usuario_id: usuarioId, questionario_versao: { questionario_id: questionarioId }, concluida_em: null },
+      select: { id: true },
+    })
+    if (aberto) throw new ErroAplicacao(409, 'RASCUNHO_ABERTO', 'Há um rascunho em andamento. Continue por ele para concluir.')
     const ultima = await transacao.avaliacao.findFirst({
       where: {
         usuario_id: usuarioId,
@@ -453,10 +458,6 @@ const includeAvaliacao = {
   resultado: { include: { faixa_interpretacao: true } },
 } as const
 
-function conflitoUnico(erro: unknown): boolean {
-  return erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2002'
-}
-
 function dadosResposta(respostas: EnviarAvaliacaoEntrada['respostas']) {
   return respostas.map((resposta) => ({
     pergunta_id: resposta.perguntaId,
@@ -477,32 +478,22 @@ async function carregarDoUsuario(usuarioId: number, avaliacaoId: number) {
 }
 
 export async function abrirRascunho(usuarioId: number, questionarioId: number) {
-  const { versao } = await carregarPublicado(questionarioId)
-  const existente = await prisma.avaliacao.findFirst({
-    where: { usuario_id: usuarioId, versao_id: versao.id, concluida_em: null },
-    include: includeAvaliacao,
-  })
-  if (existente) {
-    return { avaliacao: apresentarAvaliacao(existente), criada: false }
-  }
-
-  exigirPrazo(versao.periodo_reaplicacao_dias, await ultimaConclusaoEm(usuarioId, questionarioId))
-
-  try {
-    const criada = await prisma.avaliacao.create({
-      data: { usuario_id: usuarioId, versao_id: versao.id },
+  return prisma.$transaction(async (transacao) => {
+    // Mesma trava da conclusão/envio direto: um rascunho por instrumento, inclusive entre versões.
+    await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
+    const { versao } = await carregarPublicado(questionarioId, undefined, transacao)
+    const existente = await transacao.avaliacao.findFirst({
+      where: { usuario_id: usuarioId, questionario_versao: { questionario_id: questionarioId }, concluida_em: null },
+      orderBy: [{ criado_em: 'desc' }, { id: 'desc' }],
       include: includeAvaliacao,
+    })
+    if (existente) return { avaliacao: apresentarAvaliacao(existente), criada: false }
+    exigirPrazo(versao.periodo_reaplicacao_dias, await ultimaConclusaoEm(usuarioId, questionarioId, transacao))
+    const criada = await transacao.avaliacao.create({
+      data: { usuario_id: usuarioId, versao_id: versao.id }, include: includeAvaliacao,
     })
     return { avaliacao: apresentarAvaliacao(criada), criada: true }
-  } catch (erro) {
-    if (!conflitoUnico(erro)) throw erro
-    const repetida = await prisma.avaliacao.findFirst({
-      where: { usuario_id: usuarioId, versao_id: versao.id, concluida_em: null },
-      include: includeAvaliacao,
-    })
-    if (!repetida) throw erro
-    return { avaliacao: apresentarAvaliacao(repetida), criada: false }
-  }
+  })
 }
 
 export async function salvarRascunho(usuarioId: number, avaliacaoId: number, entrada: SalvarRascunhoAvaliacaoEntrada) {
@@ -520,6 +511,11 @@ export async function salvarRascunho(usuarioId: number, avaliacaoId: number, ent
   }
 
   const gravada = await prisma.$transaction(async (transacao) => {
+    await transacao.$queryRaw`SELECT id FROM usuario WHERE id = ${usuarioId} FOR UPDATE`
+    const atual = await transacao.avaliacao.findFirst({ where: { id: avaliacaoId, usuario_id: usuarioId }, include: includeAvaliacao })
+    if (!atual) throw new ErroAplicacao(404, 'AVALIACAO_NAO_ENCONTRADA', 'Avaliação não encontrada.')
+    if (atual.concluida_em) throw new ErroAplicacao(409, 'AVALIACAO_CONCLUIDA', 'A avaliação já foi concluída.')
+    if (atual.revisao !== entrada.revisao) throw new ErroAplicacao(409, 'CONFLITO_AVALIACAO', 'O rascunho foi atualizado em outro envio. Recarregue para continuar.')
     await transacao.resposta.deleteMany({ where: { avaliacao_id: avaliacaoId } })
     if (entrada.respostas.length > 0) {
       await transacao.resposta.createMany({
