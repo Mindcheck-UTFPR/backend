@@ -22,13 +22,10 @@ bash deploy/test_backup.sh
 
 O teste cria `mindcheck_backup_origem`, grava a palavra `sintetico-backup`, restaura em `mindcheck_restaure_demo`, confere o valor e apaga os dois bancos. Também confirma que um destino dentro do repositório é recusado e que a retenção descarta o dump mais antigo.
 
-## Na VM, quando houver acesso
+## Todo dia na VM
 
-No diretório da release, com o `.env` privado que já está na máquina:
+O workflow `Backup do PostgreSQL` roda às 06:15, horário de Brasília, e também pode ser disparado à mão. Ele entra na máquina pelo mesmo acesso do deploy, grava um dump novo em `backups/` no diretório da API e apaga o que passar de 7 arquivos.
 
-```bash
-BACKUP_VIA_COMPOSE=1 PGUSER=mindcheck PGDATABASE=mindcheck BACKUP_RETER=7 \
-  bash deploy/backup.sh /var/backups/mindcheck
-```
+O dump não é baixado para o GitHub. A senha continua só no `.env` da VM. Esse horário passa a valer quando o workflow está em `main` e `DEPLOY_ENABLED` está ativo.
 
-Copie o `.dump` para fora da VM. O disco único não sobrevive à perda da instância. Para testar a restauração lá, use um nome `mindcheck_restaure_` e apague esse banco ao terminar. Não restaure por cima de `mindcheck`.
+Copie periodicamente um desses arquivos para fora da VM. O disco único não sobrevive à perda da instância. Para testar a restauração lá, use um nome `mindcheck_restaure_` e apague esse banco ao terminar. Não restaure por cima de `mindcheck`.

@@ -1,0 +1,74 @@
+# Atualiza o dump do PostgreSQL na VM. O arquivo não volta para o GitHub.
+
+name: Backup do PostgreSQL
+
+on:
+  schedule:
+    # 09:15 UTC = 06:15 em Brasília, todo dia.
+    - cron: '15 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-backend
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    if: vars.DEPLOY_ENABLED == 'true'
+    name: Gravar dump novo na VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar conexão SSH com identidade da VM verificada
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9/_-]+$ && "$DEPLOY_PATH" != / ]]
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+          ssh-keygen -F "$DEPLOY_HOST" -f ~/.ssh/known_hosts > /dev/null
+          cat > ~/.ssh/config <<EOF
+          Host mindcheck
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            ServerAliveCountMax 6
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Gravar o dump do banco na VM
+        run: |
+          set -euo pipefail
+          ssh mindcheck "test -f '$DEPLOY_PATH/.env' && test -f '$DEPLOY_PATH/current/compose.production.yml'"
+          ssh mindcheck "mkdir -p '$DEPLOY_PATH/tools' '$DEPLOY_PATH/backups' && chmod 700 '$DEPLOY_PATH/backups'"
+          scp deploy/backup.sh "mindcheck:$DEPLOY_PATH/tools/backup.sh"
+          ssh mindcheck "chmod 700 '$DEPLOY_PATH/tools/backup.sh'"
+          ssh mindcheck "BACKUP_VIA_COMPOSE=1 PGUSER=mindcheck PGDATABASE=mindcheck BACKUP_RETER=7 COMPOSE_FILE='$DEPLOY_PATH/current/compose.production.yml' COMPOSE_ENV='$DEPLOY_PATH/.env' bash '$DEPLOY_PATH/tools/backup.sh' '$DEPLOY_PATH/backups'"
+
+      - name: Remover chave temporária do runner
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

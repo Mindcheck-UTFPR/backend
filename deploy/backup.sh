@@ -12,12 +12,14 @@ banco=${PGDATABASE:?Defina PGDATABASE.}
 repositorio=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p -- "$destino_informado"
 destino=$(cd "$destino_informado" && pwd)
-case "$destino" in
-  "$repositorio"|"$repositorio"/*)
-    echo 'O backup fica fora do repositorio.' >&2
-    exit 2
-    ;;
-esac
+if [[ -e "$repositorio/.git" ]]; then
+  case "$destino" in
+    "$repositorio"|"$repositorio"/*)
+      echo 'O backup fica fora do repositorio.' >&2
+      exit 2
+      ;;
+  esac
+fi
 
 umask 077
 arquivo="$destino/mindcheck-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
