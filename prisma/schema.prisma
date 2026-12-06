@@ -167,6 +167,7 @@ model usuario {
   criado_em         DateTime         @default(now()) @db.Timestamptz(6)
   avaliacao                avaliacao[]
   checkin_diario           checkin_diario[]
+  pedido_privacidade       pedido_privacidade[]
   publicacao_questionario  publicacao_questionario[]
   sessao                   sessao[]
 }
@@ -199,4 +200,33 @@ enum pergunta_tipo {
 enum papel_usuario {
   usuario
   admin
+}
+
+enum pedido_privacidade_tipo {
+  exportacao
+  exclusao
+}
+
+enum pedido_privacidade_estado {
+  recebido
+  processando
+  pronto
+  concluido
+  falhou
+}
+
+/// Pedido do titular. Não guarda senha, token nem o arquivo exportado.
+model pedido_privacidade {
+  id           Int                       @id @default(autoincrement())
+  protocolo    String                    @unique(map: "pedido_privacidade_protocolo_unique") @db.VarChar(32)
+  usuario_id   Int
+  tipo         pedido_privacidade_tipo
+  estado       pedido_privacidade_estado
+  prazo_em     DateTime                  @db.Timestamptz(6)
+  resultado    String
+  criado_em    DateTime                  @default(now()) @db.Timestamptz(6)
+  concluido_em DateTime?                 @db.Timestamptz(6)
+  usuario      usuario                   @relation(fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([usuario_id, tipo, criado_em], map: "pedido_privacidade_usuario_tipo_criado_idx")
 }
