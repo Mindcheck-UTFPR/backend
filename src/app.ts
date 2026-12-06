@@ -3,13 +3,25 @@ import express from 'express'
 import { env } from './config/env.js'
 import { prisma } from './config/prisma.js'
 import { ErroAplicacao, errosMiddleware } from './middlewares/errosMiddleware.js'
+import { limiteDeRequisicao } from './middlewares/limiteRequisicao.js'
+import { protecaoHttp } from './middlewares/protecaoHttp.js'
 import oRotas from './routes/rotas.js'
 
 export const app = express()
 
+const emTeste = env.NODE_ENV === 'test'
 app.disable('x-powered-by')
-app.use(cors({ origin: [env.CORS_ORIGIN, 'https://localhost'] }))
-app.use(express.json())
+app.set('trust proxy', emTeste ? false : 1)
+app.use(protecaoHttp)
+app.use(cors({
+  origin: [env.CORS_ORIGIN, 'https://localhost'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Authorization', 'Content-Type'],
+  maxAge: 600,
+}))
+app.use(express.json({ limit: '1mb' }))
+app.use(limiteDeRequisicao({ maximo: emTeste ? 10_000 : 120, janelaMs: 60_000 }))
+app.use(limiteDeRequisicao({ maximo: emTeste ? 10_000 : 10, janelaMs: 60_000, prefixo: '/auth' }))
 
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok', service: 'mindcheck-backend' })
