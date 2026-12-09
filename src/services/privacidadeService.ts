@@ -212,6 +212,7 @@ export async function solicitarExclusao(usuarioId: number): Promise<PedidoPublic
         where: { id: usuarioId },
         data: { nome: 'Conta anonimizada', email: `anonimizado-${usuarioId}@conta.invalid`, senha_hash: senhaHash },
       })
+      await transacao.recuperacao_acesso.deleteMany({ where: { usuario_id: usuarioId } })
       await transacao.sessao.deleteMany({ where: { usuario_id: usuarioId } })
       return criado
     })

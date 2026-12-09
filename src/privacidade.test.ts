@@ -12,6 +12,7 @@ process.env.TERMOS_VERSAO ??= '1.0'
 
 vi.mock('./config/prisma.js', () => ({
   prisma: {
+    recuperacao_acesso: { deleteMany: vi.fn() },
     sessao: { findUnique: vi.fn(), deleteMany: vi.fn() },
     pedido_privacidade: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     usuario: { findUnique: vi.fn(), update: vi.fn() },
@@ -114,6 +115,7 @@ describe('privacidade da própria conta', () => {
       where: { id: 7 },
       data: expect.objectContaining({ nome: 'Conta anonimizada', email: 'anonimizado-7@conta.invalid' }),
     }))
+    expect(prisma.recuperacao_acesso.deleteMany).toHaveBeenCalledWith({ where: { usuario_id: 7 } })
     expect(prisma.sessao.deleteMany).toHaveBeenCalledWith({ where: { usuario_id: 7 } })
     expect(prisma.checkin_diario.findMany).not.toHaveBeenCalled()
     expect(prisma.avaliacao.findMany).not.toHaveBeenCalled()
