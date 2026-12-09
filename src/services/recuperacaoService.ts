@@ -5,6 +5,7 @@ import { prisma } from '../config/prisma.js'
 import { env } from '../config/env.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
 import { gerarHashSenha } from '../utils/senha.js'
+import { enviarEmailRecuperacao, smtpRecuperacaoConfigurado } from './recuperacaoEmail.js'
 
 const ESPERA_MS = 60_000
 const VALIDADE_MS = 30 * 60_000
@@ -23,6 +24,9 @@ async function gravarLinkLocal(url: string, expiraEm: Date): Promise<void> {
 }
 
 export async function solicitarRecuperacao(email: string): Promise<{ tentarNovamenteEm: number }> {
+  if (env.NODE_ENV === 'production' && !smtpRecuperacaoConfigurado) {
+    throw new ErroAplicacao(503, 'RECUPERACAO_INDISPONIVEL', 'A recuperação de senha está temporariamente indisponível.')
+  }
   const agora = new Date()
   const recente = await prisma.recuperacao_acesso.findFirst({
     where: { email_normalizado: email, criado_em: { gt: new Date(agora.getTime() - ESPERA_MS) } },
@@ -48,7 +52,12 @@ export async function solicitarRecuperacao(email: string): Promise<{ tentarNovam
     },
   })
   if (usuario) {
-    await gravarLinkLocal(`${env.CORS_ORIGIN}/password-recovery?token=${token}`, expiraEm)
+    if (smtpRecuperacaoConfigurado) {
+      // A resposta é a mesma para qualquer endereço; não expor dados do relay ou do destinatário.
+      void enviarEmailRecuperacao(email, token).catch(() => console.warn('Falha na entrega do e-mail de recuperação.'))
+    } else {
+      await gravarLinkLocal(`${env.CORS_ORIGIN}/password-recovery?token=${token}`, expiraEm)
+    }
   }
   return { tentarNovamenteEm: 60 }
 }
