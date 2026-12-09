@@ -4,7 +4,7 @@ API do **Mindcheck**: plataforma mobile-first de autoconhecimento e triagem de b
 
 A API **não faz diagnóstico**. Os scores são orientativos; qualquer diagnóstico cabe a um profissional habilitado.
 
-Versão atual da imagem Docker: **`mindcheck-backend:0.1.0`**.
+Versão atual da imagem Docker: **`mindcheck-backend:1.0.0`**.
 
 ## O que o sistema faz (MVP)
 
@@ -190,7 +190,7 @@ curl http://localhost:3000/health
 curl http://localhost:3000/health/ready
 ```
 
-### Tudo no Docker (imagem v0.1.0)
+### Tudo no Docker (imagem v1.0.0)
 
 ```bash
 docker compose build api
@@ -202,7 +202,7 @@ curl http://localhost:3000/health/ready
 Só gerar a imagem:
 
 ```bash
-docker build -t mindcheck-backend:0.1.0 .
+docker build -t mindcheck-backend:1.0.0 .
 ```
 
 Não use `docker run` sozinho na primeira vez: a API procura o host `postgres`, que só existe na rede do Compose.
