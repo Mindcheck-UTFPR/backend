@@ -4,3 +4,5 @@ dist
 coverage
 *.log
 .recuperacao-local.json
+*.dump
+backups/

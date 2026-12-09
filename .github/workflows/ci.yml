@@ -71,6 +71,14 @@ jobs:
           PGPASSWORD: mindcheck
         run: psql -h localhost -U mindcheck -d mindcheck_test -v ON_ERROR_STOP=1 -f prisma/init.sql
 
+      - name: Testar backup e restauracao com dado sintetico
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: mindcheck
+          PGPASSWORD: mindcheck
+        run: bash deploy/test_backup.sh
+
       - name: Executar testes automatizados (Vitest)
         run: pnpm test
 
