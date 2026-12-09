@@ -7,6 +7,7 @@ import { CheckinController } from '../controllers/checkinController.js'
 import { DashboardController } from '../controllers/dashboardController.js'
 import { PerfilController } from '../controllers/perfilController.js'
 import { RecuperacaoController } from '../controllers/recuperacaoController.js'
+import { PrivacidadeController } from '../controllers/privacidadeController.js'
 import { autenticacaoMiddleware } from '../middlewares/autenticacaoMiddleware.js'
 import { autorizacaoAdminMiddleware } from '../middlewares/autorizacaoMiddleware.js'
 import { SessaoController } from '../controllers/sessaoController.js'
@@ -97,5 +98,15 @@ oRotasAvaliacao.post('/:avaliacaoId/concluir', avaliacaoController.concluir)
 
 oRotas.use('/questionarios', oRotasQuestionario)
 oRotas.use('/avaliacoes', oRotasAvaliacao)
+
+const oRotasPrivacidade = Router()
+const privacidadeController = new PrivacidadeController()
+oRotasPrivacidade.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
+oRotasPrivacidade.use(autenticacaoMiddleware)
+oRotasPrivacidade.get('/', privacidadeController.consultar)
+oRotasPrivacidade.post('/exportacao', privacidadeController.exportar)
+oRotasPrivacidade.get('/exportacao/:protocolo', privacidadeController.baixar)
+oRotasPrivacidade.post('/exclusao', privacidadeController.excluir)
+oRotas.use('/privacidade', oRotasPrivacidade)
 
 export default oRotas
