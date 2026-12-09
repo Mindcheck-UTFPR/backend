@@ -56,6 +56,12 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-29/30 — relatório de u
 
       const caminho = (id: number) => `/avaliacoes/${id}/relatorio.pdf`
       const pdf = await request(app).get(caminho(concluida.id)).auth(token, { type: 'bearer' })
+        .parse((response, callback) => {
+          const partes: Buffer[] = []
+          response.on('data', (parte: Buffer) => partes.push(parte))
+          response.once('error', callback)
+          response.once('end', () => callback(null, Buffer.concat(partes)))
+        })
         .expect(200)
         .expect('Content-Type', /application\/pdf/)
         .expect('Content-Disposition', 'attachment; filename="mindcheck-relatorio.pdf"')

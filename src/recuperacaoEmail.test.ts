@@ -54,7 +54,7 @@ describe('entrega de recuperação', () => {
     }))
     expect(estado.sendMail).toHaveBeenCalledWith(expect.objectContaining({
       from: 'no-reply@example.test', to: 'conta@example.test',
-      text: expect.stringContaining('https://mindcheck.example.test/password-recovery?token=token-fixture'),
+      text: expect.stringContaining('https://mindcheck.example.test/password-recovery#token=token-fixture'),
     }))
   })
 

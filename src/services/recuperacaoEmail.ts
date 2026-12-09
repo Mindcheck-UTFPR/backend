@@ -46,7 +46,8 @@ export const smtpRecuperacaoConfigurado = transporte !== null
 export async function enviarEmailRecuperacao(email: string, token: string): Promise<void> {
   if (!transporte || !urlBase || !from) throw new Error('SMTP de recuperação não configurado')
   const url = new URL(urlBase)
-  url.searchParams.set('token', token)
+  // O fragmento é lido pelo frontend e não segue no GET nem em seus logs.
+  url.hash = new URLSearchParams({ token }).toString()
   await transporte.sendMail({
     from, to: email, subject: 'Redefinição de senha do Mindcheck',
     text: `Para redefinir sua senha no Mindcheck, abra este link em até 30 minutos:\n${url.href}\n\nSe você não solicitou, ignore esta mensagem.`,

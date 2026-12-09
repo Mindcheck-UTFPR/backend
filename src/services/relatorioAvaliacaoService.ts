@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import PDFDocument from 'pdfkit'
 import { prisma } from '../config/prisma.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
@@ -11,6 +12,10 @@ type DadosRelatorio = Subresultado & {
   dimensoes: (Subresultado & { nome: string })[]
 }
 
+// Fonte Inter (SIL OFL 1.1), incluída no PDF: o leitor não precisa ter fontes instaladas.
+const fonteNormal = readFileSync(new URL(import.meta.resolve('@fontsource/inter/files/inter-latin-400-normal.woff')))
+const fonteNegrito = readFileSync(new URL(import.meta.resolve('@fontsource/inter/files/inter-latin-700-normal.woff')))
+
 const formatoData = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'long',
   timeStyle: 'short',
@@ -23,6 +28,7 @@ export function gerarPdfAvaliacao(dados: DadosRelatorio): Promise<Buffer> {
       size: 'A4',
       margins: { top: 52, right: 55, bottom: 55, left: 55 },
       info: { Title: 'Relatório de avaliação | Mindcheck', Author: 'Mindcheck' },
+      lang: 'pt-BR',
     })
     const partes: Buffer[] = []
     doc.on('data', (parte: Buffer) => partes.push(parte))
@@ -30,12 +36,13 @@ export function gerarPdfAvaliacao(dados: DadosRelatorio): Promise<Buffer> {
     doc.once('error', reject)
 
     const texto = (valor: string, tamanho = 11, destaque = false) => {
-      doc.font(destaque ? 'Helvetica-Bold' : 'Helvetica')
+      doc.font(destaque ? 'Inter-Negrito' : 'Inter-Normal')
         .fontSize(tamanho)
         .fillColor(destaque ? '#123B36' : '#1F2937')
         .text(valor.normalize('NFC'), { lineGap: 3 })
     }
     try {
+      doc.registerFont('Inter-Normal', fonteNormal).registerFont('Inter-Negrito', fonteNegrito)
       texto('MINDCHECK', 12, true)
       doc.moveDown(0.5)
       texto('Relatório de avaliação', 23, true)

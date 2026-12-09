@@ -45,4 +45,4 @@ Use um relay SMTP aprovado e um remetente verificado e configurado no domínio d
 - `RECUPERACAO_SMTP_FROM`: remetente verificado.
 - `RECUPERACAO_PUBLIC_URL`: URL HTTPS do frontend terminando em `/password-recovery`, na mesma origem de `CORS_ORIGIN`, sem querystring.
 
-Em produção sem configuração o pedido retorna 503 e não cria um link local. Configuração incompleta é erro de inicialização; configuração completa ainda exige teste real de entrega. O envio tem timeout e é assíncrono: o HTTP 200 apenas confirma o pedido, não a entrega na caixa de entrada. A confirmação do link expira em 30 minutos conforme a API. Nunca registre links, tokens ou credenciais em chamados e logs.
+Em produção sem configuração o pedido retorna 503 e não cria um link local. Configuração incompleta é erro de inicialização; configuração completa ainda exige teste real de entrega. O envio tem timeout e é assíncrono: o HTTP 200 apenas confirma o pedido, não a entrega na caixa de entrada. A confirmação do link expira em 30 minutos conforme a API. O token sai no fragmento do link, para não seguir no GET da página. Nunca registre links, tokens ou credenciais em chamados e logs.

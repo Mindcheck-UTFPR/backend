@@ -56,7 +56,7 @@ export async function solicitarRecuperacao(email: string): Promise<{ tentarNovam
       // A resposta é a mesma para qualquer endereço; não expor dados do relay ou do destinatário.
       void enviarEmailRecuperacao(email, token).catch(() => console.warn('Falha na entrega do e-mail de recuperação.'))
     } else {
-      await gravarLinkLocal(`${env.CORS_ORIGIN}/password-recovery?token=${token}`, expiraEm)
+      await gravarLinkLocal(`${env.CORS_ORIGIN}/password-recovery#token=${token}`, expiraEm)
     }
   }
   return { tentarNovamenteEm: 60 }

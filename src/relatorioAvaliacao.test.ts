@@ -13,6 +13,7 @@ describe('geração de PDF', () => {
     })
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
     expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1)
+    expect(pdf.toString('latin1')).toMatch(/\/FontFile[23]\b/)
     expect(pdf.subarray(-6).toString()).toBe('%%EOF\n')
   })
 })
