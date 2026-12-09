@@ -21,7 +21,9 @@ app.use(cors({
 }))
 app.use(express.json({ limit: '1mb' }))
 app.use(limiteDeRequisicao({ maximo: emTeste ? 10_000 : 120, janelaMs: 60_000 }))
-app.use(limiteDeRequisicao({ maximo: emTeste ? 10_000 : 10, janelaMs: 60_000, prefixo: '/auth' }))
+app.use(['/auth/login', '/auth/cadastro', '/auth/recuperacao', '/auth/senha'],
+  limiteDeRequisicao({ maximo: emTeste ? 10_000 : 10, janelaMs: 60_000, prefixo: '/auth', metodo: 'POST' }))
+app.use(limiteDeRequisicao({ maximo: emTeste ? 10_000 : 30, janelaMs: 60_000, prefixo: '/auth/refresh', metodo: 'POST' }))
 
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok', service: 'mindcheck-backend' })

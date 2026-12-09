@@ -2,10 +2,14 @@ import type { NextFunction, Request, Response } from 'express'
 
 type Balde = { inicio: number; contagem: number }
 
-export function limiteDeRequisicao(opcoes: { maximo: number; janelaMs: number; prefixo?: string }) {
+export function limiteDeRequisicao(opcoes: { maximo: number; janelaMs: number; prefixo?: string; metodo?: string }) {
   const baldes = new Map<string, Balde>()
   return (request: Request, response: Response, next: NextFunction): void => {
     if (!opcoes.prefixo && (request.path === '/health' || request.path === '/health/ready')) {
+      next()
+      return
+    }
+    if (opcoes.metodo && request.method !== opcoes.metodo) {
       next()
       return
     }

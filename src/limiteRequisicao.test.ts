@@ -6,8 +6,9 @@ import { limiteDeRequisicao } from './middlewares/limiteRequisicao.js'
 function aplicativo(geral = 2, autenticacao = 1) {
   const app = express()
   app.use(limiteDeRequisicao({ maximo: geral, janelaMs: 60_000 }))
-  app.use(limiteDeRequisicao({ maximo: autenticacao, janelaMs: 60_000, prefixo: '/auth' }))
+  app.use(limiteDeRequisicao({ maximo: autenticacao, janelaMs: 60_000, prefixo: '/auth', metodo: 'POST' }))
   app.get('/health', (_req, res) => { res.json({ status: 'ok' }) })
+  app.get('/auth/config', (_req, res) => { res.status(204).end() })
   app.post('/auth/login', (_req, res) => { res.status(204).end() })
   app.get('/checkins', (_req, res) => { res.status(204).end() })
   return app
@@ -30,6 +31,13 @@ describe('limite de requisição', () => {
     expect(bloqueio.headers['cache-control']).toBe('no-store')
     expect(bloqueio.body.erro.codigo).toBe('LIMITE_REQUISICOES')
     expect((await request(app).get('/checkins')).status).toBe(204)
+  })
+
+  it('consultas de configuração não gastam o limite das tentativas de login', async () => {
+    const app = aplicativo(5, 1)
+    expect((await request(app).get('/auth/config')).status).toBe(204)
+    expect((await request(app).get('/auth/config')).status).toBe(204)
+    expect((await request(app).post('/auth/login')).status).toBe(204)
   })
 
   it('aplica o teto geral nas demais rotas', async () => {
