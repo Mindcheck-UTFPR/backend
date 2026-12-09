@@ -213,3 +213,18 @@ CREATE TABLE IF NOT EXISTS resultado_dimensao (
   FOREIGN KEY (faixa_id, dimensao_id) REFERENCES faixa_dimensao(id, dimensao_id)
 );
 CREATE INDEX IF NOT EXISTS pergunta_dimensao_idx ON pergunta(dimensao_id);
+
+CREATE TABLE recuperacao_acesso (
+  id                 INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email_normalizado  VARCHAR(255) NOT NULL,
+  token_hash         VARCHAR(64) NOT NULL,
+  usuario_id         INTEGER REFERENCES usuario (id) ON DELETE CASCADE,
+  expira_em          TIMESTAMPTZ NOT NULL,
+  usado_em           TIMESTAMPTZ,
+  criado_em          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT recuperacao_acesso_token_hash_unique UNIQUE (token_hash)
+);
+
+CREATE INDEX recuperacao_acesso_email_criado_idx ON recuperacao_acesso (email_normalizado, criado_em DESC);
+
+COMMENT ON TABLE recuperacao_acesso IS 'Token de uso único para redefinir a senha. Sem o token em claro e sem senha.';
