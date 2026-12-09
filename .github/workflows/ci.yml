@@ -65,6 +65,7 @@ jobs:
         run: |
           bash deploy/test_publish.sh
           bash deploy/test_rollback.sh
+          bash deploy/test_rollback.sh ready-failure
 
       - name: Inicializar banco isolado dos testes de integração
         env:
