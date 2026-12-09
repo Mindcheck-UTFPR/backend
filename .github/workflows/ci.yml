@@ -22,7 +22,7 @@ env:
 jobs:
   testes:
     name: Testes automatizados
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -66,6 +66,17 @@ jobs:
           bash deploy/test_publish.sh
           bash deploy/test_rollback.sh
           bash deploy/test_rollback.sh ready-failure
+
+      # A versão dos utilitários de backup e restauração acompanha a do serviço.
+      - name: Preparar cliente PostgreSQL 16
+        run: |
+          if [[ ! -x /usr/lib/postgresql/16/bin/pg_dump || ! -x /usr/lib/postgresql/16/bin/pg_restore || ! -x /usr/lib/postgresql/16/bin/psql ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-client-16
+          fi
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
 
       - name: Inicializar banco isolado dos testes de integração
         env:
