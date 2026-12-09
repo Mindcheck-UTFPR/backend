@@ -30,7 +30,7 @@ Configurar em cada repositório o environment `production`. Secrets: `DEPLOY_HOS
 
 Variables do repositório: `DEPLOY_ENABLED=true` habilita a publicação da branch `main`; `PUBLIC_URL` aponta ao endpoint HTTPS `/api/health/ready`. Manter a chave privada fora de arquivos versionados e limitar acesso de escrita aos workflows. A conta de deploy com acesso ao Docker pode administrar a VM.
 
-O job executa lint, testes e build; envia o arquivo do commit testado; constrói a imagem; espera os healthchecks; verifica PostgreSQL e HTTPS. Releases ficam em `releases/<SHA>`, com `current` atualizado somente após sucesso. Se a inicialização dos containers falhar, o script tenta iniciar a release anterior. Rollback não reverte migrações do banco.
+O job executa lint, testes e build; envia o arquivo do commit testado; constrói a imagem; espera os healthchecks; verifica PostgreSQL e HTTPS. Releases ficam em `releases/<SHA>`, com `current` atualizado somente após sucesso. Se a inicialização dos containers falhar, o script sobe a release anterior e consulta `/health` e `/health/ready`. O `current` só muda depois do sucesso, então o retorno não apaga o volume nem o diretório da release anterior. Rollback não reverte migrações do banco. O healthcheck não comprova backup; a restauração continua na MIND-84. O registro do SHA e a checagem depois da publicação estão em `docs/CHECKLIST-RELEASE.md`.
 
 Para republicar uma release já enviada: `bash deploy/publish.sh /opt/mindcheck/backend SHA_COMPLETO`. Não executar `docker compose down -v` em produção. Fazer backup com `pg_dump` antes de mudanças no banco e guardar cópia fora da VM; o disco único não oferece recuperação contra perda da instância.
 

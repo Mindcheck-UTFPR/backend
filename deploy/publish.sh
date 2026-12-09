@@ -16,7 +16,7 @@ if [[ ! -d "$release" ]]; then
   chmod -R a+rX "$staging"
   mv "$staging" "$release"
 fi
-previous=$(readlink -f "$root/current" || true)
+previous=$(cd "$root/current" 2>/dev/null && pwd -P || true)
 compose() {
   RELEASE_SHA="$sha" docker compose --env-file "$root/.env" -f "$release/compose.production.yml" "$@"
 }
@@ -37,7 +37,11 @@ for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionari
 done
 if ! compose up -d --wait --wait-timeout 180; then
   if [[ -n "$previous" && -f "$previous/compose.production.yml" ]]; then
-    RELEASE_SHA="$(basename "$previous")" docker compose --env-file "$root/.env" -f "$previous/compose.production.yml" up -d --wait --wait-timeout 180
+    anterior=$(basename "$previous")
+    RELEASE_SHA="$anterior" docker compose --env-file "$root/.env" -f "$previous/compose.production.yml" up -d --wait --wait-timeout 180
+    curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health
+    curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health/ready
+    echo "Rollback: SHA anterior $anterior; SHA recusado $sha." >&2
   fi
   echo 'Deploy falhou; verifique os containers e a release anterior.' >&2
   exit 1
