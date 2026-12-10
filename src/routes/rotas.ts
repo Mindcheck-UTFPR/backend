@@ -6,6 +6,8 @@ import { CadastroController, LoginController } from '../controllers/autenticacao
 import { CheckinController } from '../controllers/checkinController.js'
 import { DashboardController } from '../controllers/dashboardController.js'
 import { PerfilController } from '../controllers/perfilController.js'
+import { RecuperacaoController } from '../controllers/recuperacaoController.js'
+import { PrivacidadeController } from '../controllers/privacidadeController.js'
 import { autenticacaoMiddleware } from '../middlewares/autenticacaoMiddleware.js'
 import { autorizacaoAdminMiddleware } from '../middlewares/autorizacaoMiddleware.js'
 import { SessaoController } from '../controllers/sessaoController.js'
@@ -21,6 +23,7 @@ const oRotas = Router()
 const oRotasAutenticacao = Router()
 const sessaoController = new SessaoController()
 const perfilController = new PerfilController()
+const recuperacaoController = new RecuperacaoController()
 oRotasAutenticacao.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
 oRotasAutenticacao.get('/config', (_request, response) => { response.json({ termosVersao: env.TERMOS_VERSAO, termosUrl: env.TERMOS_URL }) })
 oRotasAutenticacao.post('/cadastro', oCadastroController.handle)
@@ -30,6 +33,8 @@ oRotasAutenticacao.patch('/me', perfilController.editar)
 oRotasAutenticacao.post('/senha', perfilController.alterarSenha)
 oRotasAutenticacao.post('/refresh', sessaoController.refresh)
 oRotasAutenticacao.post('/logout', sessaoController.logout)
+oRotasAutenticacao.post('/recuperacao', recuperacaoController.solicitar)
+oRotasAutenticacao.post('/recuperacao/confirmar', recuperacaoController.confirmar)
 
 /** Rotas sem validação de autenticação */
 oRotas.use('/auth', oRotasAutenticacao)
@@ -46,6 +51,13 @@ oRotasCheckin.post('/', checkinController.criar)
 oRotasCheckin.patch('/:data', checkinController.editar)
 
 oRotas.use('/checkins', oRotasCheckin)
+
+const oRotasDashboard = Router()
+const dashboardController = new DashboardController()
+oRotasDashboard.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
+oRotasDashboard.use(autenticacaoMiddleware)
+oRotasDashboard.get('/resumo', dashboardController.resumo)
+oRotas.use('/dashboard', oRotasDashboard)
 
 /** Painel administrativo */
 const oRotasAdmin = Router()
@@ -80,6 +92,7 @@ const oRotasAvaliacao = Router()
 oRotasAvaliacao.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
 oRotasAvaliacao.use(autenticacaoMiddleware)
 oRotasAvaliacao.get('/', avaliacaoController.historico)
+oRotasAvaliacao.get('/:avaliacaoId/relatorio.pdf', avaliacaoController.relatorio)
 oRotasAvaliacao.get('/:avaliacaoId', avaliacaoController.consultar)
 oRotasAvaliacao.put('/:avaliacaoId', avaliacaoController.salvar)
 oRotasAvaliacao.post('/:avaliacaoId/concluir', avaliacaoController.concluir)
@@ -87,13 +100,14 @@ oRotasAvaliacao.post('/:avaliacaoId/concluir', avaliacaoController.concluir)
 oRotas.use('/questionarios', oRotasQuestionario)
 oRotas.use('/avaliacoes', oRotasAvaliacao)
 
-
-const oRotasDashboard = Router()
-const dashboardController = new DashboardController()
-oRotasDashboard.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
-oRotasDashboard.use(autenticacaoMiddleware)
-oRotasDashboard.get('/resumo', dashboardController.resumo)
-
-oRotas.use('/dashboard', oRotasDashboard)
+const oRotasPrivacidade = Router()
+const privacidadeController = new PrivacidadeController()
+oRotasPrivacidade.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
+oRotasPrivacidade.use(autenticacaoMiddleware)
+oRotasPrivacidade.get('/', privacidadeController.consultar)
+oRotasPrivacidade.post('/exportacao', privacidadeController.exportar)
+oRotasPrivacidade.get('/exportacao/:protocolo', privacidadeController.baixar)
+oRotasPrivacidade.post('/exclusao', privacidadeController.excluir)
+oRotas.use('/privacidade', oRotasPrivacidade)
 
 export default oRotas

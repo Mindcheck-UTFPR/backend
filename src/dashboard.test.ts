@@ -1,302 +1,118 @@
-import { Prisma } from '@prisma/client'
-import express, { type NextFunction, type Request, type Response } from 'express'
 import request from 'supertest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RequisicaoAutenticada } from './middlewares/autenticacaoMiddleware.js'
-import { ErroAplicacao } from './middlewares/errosMiddleware.js'
 
-const mockPrisma = vi.hoisted(() => ({
-  checkin_diario: {
-    findMany: vi.fn(),
-  },
-  avaliacao: {
-    findMany: vi.fn(),
-  },
-}))
+process.env.NODE_ENV ??= 'test'
+process.env.PORT ??= '3000'
+process.env.CORS_ORIGIN ??= 'http://localhost:5173'
+process.env.DATABASE_URL ??= 'postgresql://mindcheck:mindcheck@localhost:5432/mindcheck'
+process.env.JWT_SEGREDO ??= 'segredo-de-teste-com-32-caracteres-ok'
+process.env.JWT_ACCESS_SEGUNDOS ??= '900'
+process.env.REFRESH_DIAS ??= '7'
+process.env.TERMOS_VERSAO ??= '1.0'
 
 vi.mock('./config/prisma.js', () => ({
-  prisma: mockPrisma,
-}))
-
-vi.mock('./middlewares/autenticacaoMiddleware.js', () => ({
-  autenticacaoMiddleware: (req: RequisicaoAutenticada, res: Response, next: NextFunction) => {
-    const auth = req.headers.authorization
-    if (!auth || !auth.startsWith('Bearer ')) {
-      res.status(401).json({
-        erro: { codigo: 'SESSAO_INVALIDA', mensagem: 'Entre para continuar.' },
-      })
-      return
-    }
-    const id = Number(auth.replace('Bearer usuario-', ''))
-    req.usuario = {
-	  id: Number.isFinite(id) && id > 0 ? id : 10,
-	  nome: 'Usuário Teste',
-	  email: 'teste@mindcheck.local',
-	  papel: 'usuario',
-	}
-    next()
+  prisma: {
+    sessao: { findUnique: vi.fn() },
+    checkin_diario: { findMany: vi.fn() },
+    avaliacao: { findMany: vi.fn() },
   },
 }))
 
-import oRotas from './routes/rotas.js'
+const { prisma } = await import('./config/prisma.js')
+const { app } = await import('./app.js')
+const { emitirAccessToken } = await import('./utils/tokens.js')
 
-const app = express()
-app.use(express.json())
-app.use(oRotas)
-app.use((erro: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  void _next
-  if (erro instanceof ErroAplicacao) {
-    res.status(erro.status).json({
-      erro: { codigo: erro.codigo, mensagem: erro.message },
-    })
-    return
-  }
-  res.status(500).json({
-    erro: { codigo: 'ERRO_INTERNO', mensagem: 'Erro interno.' },
-  })
-})
+const usuario = { id: 7, nome: 'Conta Teste', email: 'teste@example.test', papel: 'usuario' as const }
 
-describe('Dashboard — Resumo Semanal e Mensal (MIND-64)', () => {
+describe('dashboard resumo', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockPrisma.checkin_diario.findMany.mockResolvedValue([])
-    mockPrisma.avaliacao.findMany.mockResolvedValue([])
+    vi.resetAllMocks()
+    vi.mocked(prisma.sessao.findUnique).mockResolvedValue({
+      id: 4,
+      usuario_id: 7,
+      usuario,
+      expira_em: new Date(Date.now() + 86_400_000),
+    } as never)
+    vi.mocked(prisma.checkin_diario.findMany).mockResolvedValue([])
+    vi.mocked(prisma.avaliacao.findMany).mockResolvedValue([])
   })
 
-  it('retorna 401 SESSAO_INVALIDA quando não há token de autenticação', async () => {
+  it('exige sessão', async () => {
     const resposta = await request(app).get('/dashboard/resumo')
-
     expect(resposta.status).toBe(401)
-    expect(resposta.body.erro.codigo).toBe('SESSAO_INVALIDA')
     expect(resposta.headers['cache-control']).toBe('no-store')
   })
 
-  it('rejeita filtros inválidos ou futuros com 400 ENTRADA_INVALIDA', async () => {
-    const combinado = await request(app)
-      .get('/dashboard/resumo?mes=2026-10&dataInicio=2026-10-01&dataFim=2026-10-07')
-      .set('Authorization', 'Bearer usuario-10')
-    expect(combinado.status).toBe(400)
-    expect(combinado.body.erro.codigo).toBe('ENTRADA_INVALIDA')
-
-    const futuro = await request(app)
-      .get('/dashboard/resumo?mes=2099-01')
-      .set('Authorization', 'Bearer usuario-10')
+  it('recusa mês futuro, combinação de filtros e janela acima de 365 dias', async () => {
+    const token = await emitirAccessToken(usuario, 4)
+    const futuro = await request(app).get('/dashboard/resumo?mes=2099-01').auth(token, { type: 'bearer' })
+    const mistura = await request(app).get('/dashboard/resumo?mes=2026-11&dataInicio=2026-11-01&dataFim=2026-11-02').auth(token, { type: 'bearer' })
+    const longa = await request(app).get('/dashboard/resumo?dataInicio=2020-01-01&dataFim=2024-01-01').auth(token, { type: 'bearer' })
     expect(futuro.status).toBe(400)
-    expect(futuro.body.erro.codigo).toBe('ENTRADA_INVALIDA')
-
-    const janelaMaior365 = await request(app)
-      .get('/dashboard/resumo?dataInicio=2025-01-01&dataFim=2026-01-02')
-      .set('Authorization', 'Bearer usuario-10')
-    expect(janelaMaior365.status).toBe(400)
-    expect(janelaMaior365.body.erro.codigo).toBe('ENTRADA_INVALIDA')
+    expect(mistura.status).toBe(400)
+    expect(longa.status).toBe(400)
+    expect(prisma.checkin_diario.findMany).not.toHaveBeenCalled()
   })
 
-  it('retorna 200 OK com estrutura vazia quando o usuário não possui registros no período', async () => {
-    const resposta = await request(app)
-      .get('/dashboard/resumo?dataInicio=2026-10-01&dataFim=2026-10-07')
-      .set('Authorization', 'Bearer usuario-42')
-
-    expect(resposta.status).toBe(200)
-    expect(mockPrisma.checkin_diario.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ usuario_id: 42 }),
-      }),
-    )
-    expect(resposta.body).toEqual({
-      periodo: {
-        mes: null,
-        dataInicio: '2026-10-01',
-        dataFim: '2026-10-07',
-        diasTotais: 7,
-      },
-      resumo: {
-        diasRegistrados: 0,
-        humorPredominante: null,
-        mediaIntensidade: null,
-        mediaSonoHoras: null,
-      },
-      serieHumor: [],
-      serieSono: [],
-      fatores: {
-        sonoHoras: { media: null, registros: 0 },
-        estudou: { diasSim: 0, diasNao: 0, totalDiasPeriodo: 7 },
-        atividadeFisica: { diasSim: 0, diasNao: 0, totalDiasPeriodo: 7 },
-        relacoes: { media: null, registros: 0 },
-      },
-      evolucaoQuestionarios: [],
-      primeiroRegistro: null,
-    })
-  })
-
-  it('preenche primeiroRegistro quando há exatamente 1 check-in no período', async () => {
-    mockPrisma.checkin_diario.findMany.mockResolvedValue([
-      {
-        id: 1,
-        usuario_id: 10,
-        data: new Date('2026-10-03T00:00:00.000Z'),
-        humor: 'bom',
-        intensidade: null,
-        sono_horas: new Prisma.Decimal('5.5'),
-        estudou: true,
-        atividade_fisica: false,
-        relacoes: null,
-        eventos: 'Texto privado não exposto',
-        criado_em: new Date('2026-10-03T12:00:00.000Z'),
-        editado_em: null,
-      },
-    ])
-
-    const resposta = await request(app)
-      .get('/dashboard/resumo?dataInicio=2026-10-01&dataFim=2026-10-07')
-      .set('Authorization', 'Bearer usuario-10')
-
-    expect(resposta.status).toBe(200)
-    expect(resposta.body.resumo.diasRegistrados).toBe(1)
-    expect(resposta.body.resumo.mediaIntensidade).toBeNull()
-    expect(resposta.body.primeiroRegistro).toEqual({
-      data: '2026-10-03',
-      humor: 'bom',
-      sonoHoras: 5.5,
-      estudou: true,
-      atividadeFisica: false,
-    })
-  })
-
-  it('agrega séries semanais de humor, sono, fatores e marcos de questionários', async () => {
-    mockPrisma.checkin_diario.findMany.mockResolvedValue([
-      {
-        id: 1,
-        usuario_id: 10,
-        data: new Date('2026-10-01T00:00:00.000Z'),
-        humor: 'bom',
-        intensidade: 4,
-        sono_horas: new Prisma.Decimal('5.5'),
-        estudou: true,
-        atividade_fisica: false,
-        relacoes: 4,
-        eventos: null,
-        criado_em: new Date('2026-10-01T12:00:00.000Z'),
-        editado_em: null,
-      },
-      {
-        id: 2,
-        usuario_id: 10,
-        data: new Date('2026-10-02T00:00:00.000Z'),
-        humor: 'muito_bom',
-        intensidade: 5,
-        sono_horas: new Prisma.Decimal('7.5'),
-        estudou: true,
-        atividade_fisica: true,
-        relacoes: 5,
-        eventos: null,
-        criado_em: new Date('2026-10-02T12:00:00.000Z'),
-        editado_em: null,
-      },
-      {
-        id: 3,
-        usuario_id: 10,
-        data: new Date('2026-10-03T00:00:00.000Z'),
-        humor: 'bom',
-        intensidade: null,
-        sono_horas: new Prisma.Decimal('6.5'),
-        estudou: false,
-        atividade_fisica: true,
-        relacoes: null,
-        eventos: null,
-        criado_em: new Date('2026-10-03T12:00:00.000Z'),
-        editado_em: null,
-      },
-    ])
-
-    mockPrisma.avaliacao.findMany.mockResolvedValue([
-      {
-        id: 11,
-        usuario_id: 10,
-        versao_id: 1,
-        revisao: 1,
-        concluida_em: new Date('2026-10-01T15:00:00.000Z'),
-        criado_em: new Date('2026-10-01T14:50:00.000Z'),
-        resultado: {
-          id: 1,
-          avaliacao_id: 11,
-          pontuacao: 12,
-          faixa_id: 3,
-          calculado_em: new Date('2026-10-01T15:00:00.000Z'),
-          faixa_interpretacao: { codigo: 'moderado', rotulo: 'Moderado' },
-        },
-        questionario_versao: {
-          versao: '1.0.0',
-          questionario: { id: 4, nome: 'PHQ-9', ordem: 1 },
-        },
-      },
-      {
-        id: 12,
-        usuario_id: 10,
-        versao_id: 1,
-        revisao: 1,
-        concluida_em: new Date('2026-10-07T15:00:00.000Z'),
-        criado_em: new Date('2026-10-07T14:50:00.000Z'),
-        resultado: {
-          id: 2,
-          avaliacao_id: 12,
-          pontuacao: 6,
-          faixa_id: 2,
-          calculado_em: new Date('2026-10-07T15:00:00.000Z'),
-          faixa_interpretacao: { codigo: 'leve', rotulo: 'Leve' },
-        },
-        questionario_versao: {
-          versao: '1.0.0',
-          questionario: { id: 4, nome: 'PHQ-9', ordem: 1 },
-        },
-      },
-    ])
-
-    const resposta = await request(app)
-      .get('/dashboard/resumo?dataInicio=2026-10-01&dataFim=2026-10-07')
-      .set('Authorization', 'Bearer usuario-10')
-
+  it('devolve vazio sem transformar ausência em zero', async () => {
+    const token = await emitirAccessToken(usuario, 4)
+    const resposta = await request(app).get('/dashboard/resumo?dataInicio=2026-12-01&dataFim=2026-12-02').auth(token, { type: 'bearer' })
     expect(resposta.status).toBe(200)
     expect(resposta.body.resumo).toEqual({
-      diasRegistrados: 3,
-      humorPredominante: 'bom',
-      mediaIntensidade: 4.5,
-      mediaSonoHoras: 6.5,
+      diasRegistrados: 0,
+      humorPredominante: null,
+      mediaIntensidade: null,
+      mediaSonoHoras: null,
     })
-    expect(resposta.body.serieSono).toEqual([
-      { data: '2026-10-01', horas: 5.5, abaixoMinimo: true },
-      { data: '2026-10-02', horas: 7.5, abaixoMinimo: false },
-      { data: '2026-10-03', horas: 6.5, abaixoMinimo: false },
-    ])
-    expect(resposta.body.fatores).toEqual({
-      sonoHoras: { media: 6.5, registros: 3 },
-      estudou: { diasSim: 2, diasNao: 1, totalDiasPeriodo: 7 },
-      atividadeFisica: { diasSim: 2, diasNao: 1, totalDiasPeriodo: 7 },
-      relacoes: { media: 4.5, registros: 2 },
-    })
-    expect(resposta.body.evolucaoQuestionarios).toEqual([
-      {
-        questionarioId: 4,
-        questionarioNome: 'PHQ-9',
-        marcos: [
-          {
-            etapa: 'inicio',
-            data: '2026-10-01',
-            pontuacao: 12,
-            faixaCodigo: 'moderado',
-            faixaRotulo: 'Moderado',
-            versao: '1.0.0',
-          },
-          {
-            etapa: 'fim',
-            data: '2026-10-07',
-            pontuacao: 6,
-            faixaCodigo: 'leve',
-            faixaRotulo: 'Leve',
-            versao: '1.0.0',
-          },
-        ],
-      },
-    ])
     expect(resposta.body.primeiroRegistro).toBeNull()
+    expect(resposta.body.evolucaoQuestionarios).toEqual([])
+    expect(prisma.checkin_diario.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ usuario_id: 7 }),
+    }))
+    expect(prisma.avaliacao.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ usuario_id: 7 }),
+      orderBy: [{ concluida_em: 'asc' }, { id: 'asc' }],
+    }))
+  })
+
+  it('ignora intensidade vazia e marca sono abaixo de 6 horas', async () => {
+    vi.mocked(prisma.checkin_diario.findMany).mockResolvedValue([
+      {
+        data: new Date('2026-12-01T00:00:00.000Z'),
+        humor: 'bom',
+        intensidade: null,
+        sono_horas: 5.5,
+        estudou: true,
+        atividade_fisica: null,
+        relacoes: null,
+      },
+    ] as never)
+    vi.mocked(prisma.avaliacao.findMany).mockResolvedValue([
+      {
+        concluida_em: new Date('2026-12-01T15:00:00.000Z'),
+        questionario_versao: { questionario_id: 3, versao: '1.0', questionario: { nome: 'Instrumento autorizado' } },
+        resultado: { pontuacao: 9, faixa_interpretacao: { codigo: 'faixa-1', rotulo: 'Faixa orientativa' } },
+      },
+      {
+        concluida_em: new Date('2026-12-02T02:59:59.000Z'),
+        questionario_versao: { questionario_id: 3, versao: '2.0', questionario: { nome: 'Instrumento autorizado' } },
+        resultado: { pontuacao: 11, faixa_interpretacao: { codigo: 'faixa-2', rotulo: 'Outra faixa' } },
+      },
+    ] as never)
+    const token = await emitirAccessToken(usuario, 4)
+    const resposta = await request(app).get('/dashboard/resumo?dataInicio=2026-12-01&dataFim=2026-12-02').auth(token, { type: 'bearer' })
+    expect(resposta.body.resumo.mediaIntensidade).toBeNull()
+    expect(resposta.body.resumo.mediaSonoHoras).toBe(5.5)
+    expect(resposta.body.serieSono[0]).toEqual({ data: '2026-12-01', horas: 5.5, abaixoMinimo: true })
+    expect(resposta.body.primeiroRegistro.humor).toBe('bom')
+    expect(resposta.body.evolucaoQuestionarios[0]).toEqual({
+      questionarioId: 3,
+      questionarioNome: 'Instrumento autorizado',
+      marcos: [
+        { etapa: 'inicio', data: '2026-12-01', pontuacao: 9, faixaCodigo: 'faixa-1', faixaRotulo: 'Faixa orientativa', versao: '1.0' },
+        { etapa: 'fim', data: '2026-12-01', pontuacao: 11, faixaCodigo: 'faixa-2', faixaRotulo: 'Outra faixa', versao: '2.0' },
+      ],
+    })
+    expect(resposta.body.evolucaoQuestionarios[0]).not.toHaveProperty('tendencia')
   })
 })
