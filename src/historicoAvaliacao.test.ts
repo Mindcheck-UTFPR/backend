@@ -98,8 +98,8 @@ describe('histórico de avaliações', () => {
     expect(JSON.stringify(resposta.body)).not.toContain('respostas')
     expect(JSON.stringify(resposta.body)).not.toContain('humor')
     expect(prisma.avaliacao.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { usuario_id: 7, concluida_em: { not: null } },
-      orderBy: { concluida_em: 'desc' },
+      where: { usuario_id: 7, concluida_em: { not: null }, resultado: { isNot: null } },
+      orderBy: [{ concluida_em: 'desc' }, { id: 'desc' }],
     }))
   })
 

@@ -50,6 +50,16 @@ export const errosMiddleware: ErrorRequestHandler = (erro, _request, response, n
     return
   }
 
+  if (typeof erro === 'object' && erro !== null && 'status' in erro && (erro as { status?: number }).status === 413) {
+    response.status(413).json({
+      erro: {
+        codigo: 'CORPO_MUITO_GRANDE',
+        mensagem: 'O envio passa de 1 MB.',
+      },
+    })
+    return
+  }
+
   console.error('erro interno')
   response.status(500).json({
     erro: {

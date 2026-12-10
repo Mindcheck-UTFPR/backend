@@ -20,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: mindcheck-backend:0.0.3
+    image: mindcheck-backend:1.0.0
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -33,6 +33,13 @@ services:
       REFRESH_DIAS: ${REFRESH_DIAS:-7}
       TERMOS_VERSAO: ${TERMOS_VERSAO:-1.0}
       TERMOS_URL: ${TERMOS_URL:-}
+      RECUPERACAO_SMTP_HOST: ${RECUPERACAO_SMTP_HOST:-}
+      RECUPERACAO_SMTP_PORT: ${RECUPERACAO_SMTP_PORT:-}
+      RECUPERACAO_SMTP_SECURE: ${RECUPERACAO_SMTP_SECURE:-}
+      RECUPERACAO_SMTP_USER: ${RECUPERACAO_SMTP_USER:-}
+      RECUPERACAO_SMTP_PASSWORD: ${RECUPERACAO_SMTP_PASSWORD:-}
+      RECUPERACAO_SMTP_FROM: ${RECUPERACAO_SMTP_FROM:-}
+      RECUPERACAO_PUBLIC_URL: ${RECUPERACAO_PUBLIC_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

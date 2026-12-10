@@ -89,7 +89,7 @@ Camadas, uma pasta por papel. Sem `src/modules`.
 
 ```text
 src/
-  app.ts                 # Express, CORS, JSON, /health
+  app.ts                 # Express, proteção HTTP, CORS, JSON e /health
   server.ts              # sobe a porta
   config/env.ts          # lê o .env; não inventa valor padrão
   config/prisma.ts
@@ -102,6 +102,8 @@ src/
 ```
 
 O nome do arquivo é o assunto em português, em camelCase, com o papel no final: `autenticacaoController.ts`, `autenticacaoService.ts`. A pasta já diz a camada.
+
+A API responde com `nosniff`, `DENY` e `no-referrer`. O CORS aceita só `CORS_ORIGIN` e `https://localhost`, com os métodos e os cabeçalhos `Authorization` e `Content-Type`. O corpo JSON para em 1 MB, o mesmo teto do Nginx. Fora dos testes, cada IP tem 120 pedidos por minuto na API e 10 por minuto em `/auth`. `/health` e `/health/ready` não entram nessa conta. O conjunto de testes sobe esses tetos para não dividir o mesmo endereço local.
 
 Fluxo de uma rota:
 
