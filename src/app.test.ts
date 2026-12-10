@@ -22,6 +22,20 @@ it('responde em JSON quando a rota não existe', async () => {
 
 it('permite a origem do aplicativo Android e rejeita origens não autorizadas', async () => {
   const preflight = (origin: string) => request(app).options('/checkins').set('Origin', origin).set('Access-Control-Request-Method', 'GET').set('Access-Control-Request-Headers', 'authorization')
-  expect((await preflight('https://localhost')).headers['access-control-allow-origin']).toBe('https://localhost')
+  const permitido = await preflight('https://localhost')
+  expect(permitido.headers['access-control-allow-origin']).toBe('https://localhost')
+  expect(permitido.headers['access-control-allow-headers']).toMatch(/Authorization/i)
   expect((await preflight('https://nao-autorizado.example')).headers['access-control-allow-origin']).toBeUndefined()
+})
+
+it('envia cabeçalhos de proteção e recusa corpo acima de 1 MB', async () => {
+  const saude = await request(app).get('/health')
+  expect(saude.headers['x-content-type-options']).toBe('nosniff')
+  expect(saude.headers['x-frame-options']).toBe('DENY')
+  expect(saude.headers['referrer-policy']).toBe('no-referrer')
+  expect(saude.headers['x-powered-by']).toBeUndefined()
+
+  const grande = await request(app).post('/auth/login').set('Content-Type', 'application/json').send(JSON.stringify({ senha: 'a'.repeat(1_100_000) }))
+  expect(grande.status).toBe(413)
+  expect(grande.body.erro.codigo).toBe('CORPO_MUITO_GRANDE')
 })

@@ -16,7 +16,7 @@ if [[ ! -d "$release" ]]; then
   chmod -R a+rX "$staging"
   mv "$staging" "$release"
 fi
-previous=$(readlink -f "$root/current" || true)
+previous=$(cd "$root/current" 2>/dev/null && pwd -P || true)
 compose() {
   RELEASE_SHA="$sha" docker compose --env-file "$root/.env" -f "$release/compose.production.yml" "$@"
 }
@@ -32,19 +32,26 @@ compose exec -T postgres pg_dump -U mindcheck -d mindcheck -Fc < /dev/null > "$b
 test -s "$backup"
 compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/001-usuario-papel.sql"
 compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/002-checkin-intensidade-opcional.sql"
-for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql; do
+for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql 006-recuperacao-acesso.sql 007-pedido-privacidade.sql; do
   compose exec -T postgres psql -U mindcheck -d mindcheck -v ON_ERROR_STOP=1 --single-transaction < "$release/prisma/patches/$patch"
 done
-if ! compose up -d --wait --wait-timeout 180; then
+check_api() {
+  curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health &&
+    curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health/ready &&
+    curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/auth/config
+}
+if ! compose up -d --wait --wait-timeout 180 || ! check_api; then
   if [[ -n "$previous" && -f "$previous/compose.production.yml" ]]; then
-    RELEASE_SHA="$(basename "$previous")" docker compose --env-file "$root/.env" -f "$previous/compose.production.yml" up -d --wait --wait-timeout 180
+    anterior=$(basename "$previous")
+    if RELEASE_SHA="$anterior" docker compose --env-file "$root/.env" -f "$previous/compose.production.yml" up -d --wait --wait-timeout 180 && check_api; then
+      echo "Rollback: SHA anterior $anterior; SHA recusado $sha." >&2
+    else
+      echo 'Rollback não confirmado; verifique os containers.' >&2
+    fi
   fi
   echo 'Deploy falhou; verifique os containers e a release anterior.' >&2
   exit 1
 fi
-curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health
-curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/health/ready
-curl --fail --silent --show-error --max-time 20 http://127.0.0.1:3000/auth/config
 ln -sfn "$release" "$root/current.next"
 mv -Tf "$root/current.next" "$root/current"
 echo "Backend publicado: $sha"

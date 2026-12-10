@@ -73,10 +73,10 @@ describe('resultado atual do questionário', () => {
     expect(prisma.avaliacao.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         usuario_id: 7,
-        concluida_em: { not: null },
+        concluida_em: { not: null }, resultado: { isNot: null },
         questionario_versao: { questionario_id: 3 },
       },
-      orderBy: { concluida_em: 'desc' },
+      orderBy: [{ concluida_em: 'desc' }, { id: 'desc' }],
       take: 2,
     }))
   })

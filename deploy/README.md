@@ -30,8 +30,19 @@ Configurar em cada repositório o environment `production`. Secrets: `DEPLOY_HOS
 
 Variables do repositório: `DEPLOY_ENABLED=true` habilita a publicação da branch `main`; `PUBLIC_URL` aponta ao endpoint HTTPS `/api/health/ready`. Manter a chave privada fora de arquivos versionados e limitar acesso de escrita aos workflows. A conta de deploy com acesso ao Docker pode administrar a VM.
 
-O job executa lint, testes e build; envia o arquivo do commit testado; constrói a imagem; espera os healthchecks; verifica PostgreSQL e HTTPS. Releases ficam em `releases/<SHA>`, com `current` atualizado somente após sucesso. Se a inicialização dos containers falhar, o script tenta iniciar a release anterior. Rollback não reverte migrações do banco.
+O job executa lint, testes e build; envia o arquivo do commit testado; constrói a imagem; espera os healthchecks; verifica PostgreSQL e HTTPS. Releases ficam em `releases/<SHA>`, com `current` atualizado somente após sucesso. Se a inicialização dos containers falhar, o script sobe a release anterior e consulta `/health` e `/health/ready`. O `current` só muda depois do sucesso, então o retorno não apaga o volume nem o diretório da release anterior. Rollback não reverte migrações do banco. O healthcheck não comprova backup; a restauração continua na MIND-84. O registro do SHA e a checagem depois da publicação estão em `docs/CHECKLIST-RELEASE.md`.
 
-Para republicar uma release já enviada: `bash deploy/publish.sh /opt/mindcheck/backend SHA_COMPLETO`. Não executar `docker compose down -v` em produção. Fazer backup com `pg_dump` antes de mudanças no banco e guardar cópia fora da VM; o disco único não oferece recuperação contra perda da instância.
+Para republicar uma release já enviada: `bash deploy/publish.sh /opt/mindcheck/backend SHA_COMPLETO`. Não executar `docker compose down -v` em produção. O backup recorrente, a retenção e a restauração de prova estão em `docs/BACKUP.md`. A cópia precisa sair da VM; o disco único não oferece recuperação contra perda da instância.
 
 As alterações entram por PR em `develop` e seguem o processo de release para `main`; não fazer merge automático sem revisão.
+
+## Recuperação de senha por e-mail
+
+Use um relay SMTP aprovado e um remetente verificado e configurado no domínio do projeto. Em homologação, configure a entrega para um destinatário de teste; não use dados reais. Guarde os valores no arquivo de ambiente privado da VM, nunca no Git:
+
+- `RECUPERACAO_SMTP_HOST`, `RECUPERACAO_SMTP_PORT` e `RECUPERACAO_SMTP_SECURE`: TLS implícito (`true`, usualmente porta 465) ou STARTTLS obrigatório em produção (`false`, usualmente 587).
+- `RECUPERACAO_SMTP_USER` e `RECUPERACAO_SMTP_PASSWORD`: credencial do relay, obrigatória em produção.
+- `RECUPERACAO_SMTP_FROM`: remetente verificado.
+- `RECUPERACAO_PUBLIC_URL`: URL HTTPS do frontend terminando em `/password-recovery`, na mesma origem de `CORS_ORIGIN`, sem querystring.
+
+Em produção sem configuração o pedido retorna 503 e não cria um link local. Configuração incompleta é erro de inicialização; configuração completa ainda exige teste real de entrega. O envio tem timeout e é assíncrono: o HTTP 200 apenas confirma o pedido, não a entrega na caixa de entrada. A confirmação do link expira em 30 minutos conforme a API. O token sai no fragmento do link, para não seguir no GET da página. Nunca registre links, tokens ou credenciais em chamados e logs.

@@ -12,6 +12,7 @@ import {
   resultadoAtual,
   salvarRascunho,
 } from '../services/avaliacaoService.js'
+import { baixarRelatorioAvaliacao } from '../services/relatorioAvaliacaoService.js'
 import { entradaInvalidaResponder } from '../utils/erro.js'
 import {
   concluirAvaliacaoSchema,
@@ -150,6 +151,23 @@ export class AvaliacaoController {
         return
       }
       response.json(await listarHistorico(usuario.id, consulta.data))
+    } catch (erro) {
+      next(erro)
+    }
+  }
+
+  relatorio = async (request: RequisicaoAutenticada, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      const usuario = exigirUsuario(request)
+      const params = idAvaliacaoSchema.safeParse(request.params)
+      if (!params.success) {
+        entradaInvalidaResponder(response, params.error)
+        return
+      }
+      const pdf = await baixarRelatorioAvaliacao(usuario.id, params.data.avaliacaoId)
+      response.attachment('mindcheck-relatorio.pdf')
+      response.set('Content-Length', String(pdf.length))
+      response.end(pdf)
     } catch (erro) {
       next(erro)
     }
