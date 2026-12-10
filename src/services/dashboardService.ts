@@ -1,7 +1,7 @@
 import { prisma } from '../config/prisma.js'
 import { ErroAplicacao } from '../middlewares/errosMiddleware.js'
 import { dataStringParaDateBanco, hojeEmBrasilia } from '../utils/dataBrasil.js'
-import type { ResumoDashboardQuery } from '../validators/dashboardValidator.js'
+import type { HistoricoDashboardQuery, ResumoDashboardQuery } from '../validators/dashboardValidator.js'
 
 type Humor = 'muito_baixo' | 'baixo' | 'neutro' | 'bom' | 'muito_bom'
 type Periodo = { mes: string | null; dataInicio: string; dataFim: string; diasTotais: number }
@@ -159,5 +159,132 @@ export async function resumirDashboard(usuarioId: number, query: ResumoDashboard
         atividadeFisica: primeiro.atividade_fisica,
       }
       : null,
+  }
+}
+
+type ItemHistorico =
+  | {
+      tipo: 'checkin'
+      id: number
+      data: string
+      criadoEm: string
+      humor: Humor
+      intensidade: number | null
+      sonoHoras: number | null
+      estudou: boolean | null
+      atividadeFisica: boolean | null
+      relacoes: number | null
+      temEventos: boolean
+    }
+  | {
+      tipo: 'avaliacao'
+      id: number
+      data: string
+      criadoEm: string
+      questionarioId: number
+      questionarioNome: string
+      versao: string
+      pontuacao: number
+      faixaCodigo: string
+      faixaRotulo: string
+    }
+
+function compararItensHistorico(a: ItemHistorico, b: ItemHistorico): number {
+  if (a.data !== b.data) return b.data.localeCompare(a.data)
+  if (a.criadoEm !== b.criadoEm) return b.criadoEm.localeCompare(a.criadoEm)
+  if (a.tipo !== b.tipo) return b.tipo.localeCompare(a.tipo)
+  return b.id - a.id
+}
+
+export async function listarHistoricoDashboard(usuarioId: number, query: HistoricoDashboardQuery) {
+  const periodo = resolverPeriodo(query)
+  const inicioUtc = new Date(`${periodo.dataInicio}T00:00:00.000-03:00`)
+  const fimUtc = new Date(`${periodo.dataFim}T23:59:59.999-03:00`)
+  const janelaBusca = query.pagina * query.limite + 1
+
+  const [checkins, avaliacoes] = await Promise.all([
+    query.tipo === 'avaliacao'
+      ? Promise.resolve([])
+      : prisma.checkin_diario.findMany({
+          where: {
+            usuario_id: usuarioId,
+            data: { gte: dataStringParaDateBanco(periodo.dataInicio), lte: dataStringParaDateBanco(periodo.dataFim) },
+          },
+          orderBy: [{ data: 'desc' }, { criado_em: 'desc' }, { id: 'desc' }],
+          take: janelaBusca,
+        }),
+    query.tipo === 'checkin'
+      ? Promise.resolve([])
+      : prisma.avaliacao.findMany({
+          where: { usuario_id: usuarioId, concluida_em: { gte: inicioUtc, lte: fimUtc } },
+          orderBy: [{ concluida_em: 'desc' }, { id: 'desc' }],
+          take: janelaBusca,
+          select: {
+            id: true,
+            concluida_em: true,
+            questionario_versao: {
+              select: {
+                versao: true,
+                questionario_id: true,
+                questionario: { select: { nome: true } },
+              },
+            },
+            resultado: {
+              select: {
+                pontuacao: true,
+                faixa_interpretacao: { select: { codigo: true, rotulo: true } },
+              },
+            },
+          },
+        }),
+  ])
+
+  const itensCheckin: ItemHistorico[] = checkins.map((item) => ({
+    tipo: 'checkin',
+    id: item.id,
+    data: item.data.toISOString().slice(0, 10),
+    criadoEm: item.criado_em.toISOString(),
+    humor: item.humor,
+    intensidade: item.intensidade,
+    sonoHoras: item.sono_horas === null ? null : Number(item.sono_horas),
+    estudou: item.estudou,
+    atividadeFisica: item.atividade_fisica,
+    relacoes: item.relacoes,
+    temEventos: Boolean(item.eventos && item.eventos.trim().length > 0),
+  }))
+
+  const itensAvaliacao: ItemHistorico[] = avaliacoes.flatMap((item) => {
+    if (!item.concluida_em || !item.resultado) return []
+    return [
+      {
+        tipo: 'avaliacao',
+        id: item.id,
+        data: hojeEmBrasilia(item.concluida_em),
+        criadoEm: item.concluida_em.toISOString(),
+        questionarioId: item.questionario_versao.questionario_id,
+        questionarioNome: item.questionario_versao.questionario.nome,
+        versao: item.questionario_versao.versao,
+        pontuacao: item.resultado.pontuacao,
+        faixaCodigo: item.resultado.faixa_interpretacao.codigo,
+        faixaRotulo: item.resultado.faixa_interpretacao.rotulo,
+      },
+    ]
+  })
+
+  const combinados = [...itensCheckin, ...itensAvaliacao].sort(compararItensHistorico)
+  const inicioPagina = (query.pagina - 1) * query.limite
+  const fatiados = combinados.slice(inicioPagina, inicioPagina + query.limite + 1)
+  const temProxima = fatiados.length > query.limite
+
+  return {
+    periodo,
+    filtro: { tipo: query.tipo },
+    paginacao: {
+      pagina: query.pagina,
+      limite: query.limite,
+      temProxima,
+      temAnterior: query.pagina > 1,
+    },
+    itens: fatiados.slice(0, query.limite),
   }
 }
