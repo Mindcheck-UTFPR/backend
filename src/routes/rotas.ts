@@ -4,6 +4,7 @@ import { AvaliacaoController } from '../controllers/avaliacaoController.js'
 import { QuestionarioController } from '../controllers/questionarioController.js'
 import { CadastroController, LoginController } from '../controllers/autenticacaoController.js'
 import { CheckinController } from '../controllers/checkinController.js'
+import { DashboardController } from '../controllers/dashboardController.js'
 import { PerfilController } from '../controllers/perfilController.js'
 import { autenticacaoMiddleware } from '../middlewares/autenticacaoMiddleware.js'
 import { autorizacaoAdminMiddleware } from '../middlewares/autorizacaoMiddleware.js'
@@ -85,5 +86,14 @@ oRotasAvaliacao.post('/:avaliacaoId/concluir', avaliacaoController.concluir)
 
 oRotas.use('/questionarios', oRotasQuestionario)
 oRotas.use('/avaliacoes', oRotasAvaliacao)
+
+
+const oRotasDashboard = Router()
+const dashboardController = new DashboardController()
+oRotasDashboard.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
+oRotasDashboard.use(autenticacaoMiddleware)
+oRotasDashboard.get('/resumo', dashboardController.resumo)
+
+oRotas.use('/dashboard', oRotasDashboard)
 
 export default oRotas
