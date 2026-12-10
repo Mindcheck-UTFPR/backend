@@ -69,6 +69,10 @@ describe('dashboard resumo', () => {
     expect(prisma.checkin_diario.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ usuario_id: 7 }),
     }))
+    expect(prisma.avaliacao.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ usuario_id: 7 }),
+      orderBy: [{ concluida_em: 'asc' }, { id: 'asc' }],
+    }))
   })
 
   it('ignora intensidade vazia e marca sono abaixo de 6 horas', async () => {
@@ -86,8 +90,13 @@ describe('dashboard resumo', () => {
     vi.mocked(prisma.avaliacao.findMany).mockResolvedValue([
       {
         concluida_em: new Date('2026-12-01T15:00:00.000Z'),
-        questionario_versao: { questionario_id: 3, questionario: { nome: 'Instrumento autorizado' } },
-        resultado: { pontuacao: 9, faixa_interpretacao: { rotulo: 'Faixa orientativa' } },
+        questionario_versao: { questionario_id: 3, versao: '1.0', questionario: { nome: 'Instrumento autorizado' } },
+        resultado: { pontuacao: 9, faixa_interpretacao: { codigo: 'faixa-1', rotulo: 'Faixa orientativa' } },
+      },
+      {
+        concluida_em: new Date('2026-12-02T02:59:59.000Z'),
+        questionario_versao: { questionario_id: 3, versao: '2.0', questionario: { nome: 'Instrumento autorizado' } },
+        resultado: { pontuacao: 11, faixa_interpretacao: { codigo: 'faixa-2', rotulo: 'Outra faixa' } },
       },
     ] as never)
     const token = await emitirAccessToken(usuario, 4)
@@ -99,7 +108,10 @@ describe('dashboard resumo', () => {
     expect(resposta.body.evolucaoQuestionarios[0]).toEqual({
       questionarioId: 3,
       questionarioNome: 'Instrumento autorizado',
-      marcos: [{ etapa: 'inicio', data: '2026-12-01', pontuacao: 9, faixaRotulo: 'Faixa orientativa' }],
+      marcos: [
+        { etapa: 'inicio', data: '2026-12-01', pontuacao: 9, faixaCodigo: 'faixa-1', faixaRotulo: 'Faixa orientativa', versao: '1.0' },
+        { etapa: 'fim', data: '2026-12-01', pontuacao: 11, faixaCodigo: 'faixa-2', faixaRotulo: 'Outra faixa', versao: '2.0' },
+      ],
     })
     expect(resposta.body.evolucaoQuestionarios[0]).not.toHaveProperty('tendencia')
   })

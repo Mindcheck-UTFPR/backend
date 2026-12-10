@@ -5,6 +5,13 @@ import type { ResumoDashboardQuery } from '../validators/dashboardValidator.js'
 
 type Humor = 'muito_baixo' | 'baixo' | 'neutro' | 'bom' | 'muito_bom'
 type Periodo = { mes: string | null; dataInicio: string; dataFim: string; diasTotais: number }
+type MarcoQuestionario = {
+  data: string
+  pontuacao: number
+  faixaCodigo: string
+  faixaRotulo: string
+  versao: string
+}
 
 function diasInclusivos(inicio: string, fim: string): number {
   const a = Date.parse(`${inicio}T00:00:00Z`)
@@ -62,7 +69,7 @@ function humorPredominante(registros: { humor: Humor }[]): Humor | null {
   return escolhido
 }
 
-function marcos(itens: { data: string; pontuacao: number; faixaRotulo: string }[]) {
+function marcos(itens: MarcoQuestionario[]) {
   if (itens.length === 0) return []
   const escolhidos = itens.length === 1
     ? [itens[0]]
@@ -83,15 +90,24 @@ export async function resumirDashboard(usuarioId: number, query: ResumoDashboard
         usuario_id: usuarioId,
         data: { gte: dataStringParaDateBanco(periodo.dataInicio), lte: dataStringParaDateBanco(periodo.dataFim) },
       },
+      select: {
+        data: true,
+        humor: true,
+        intensidade: true,
+        sono_horas: true,
+        estudou: true,
+        atividade_fisica: true,
+        relacoes: true,
+      },
       orderBy: { data: 'asc' },
     }),
     prisma.avaliacao.findMany({
       where: { usuario_id: usuarioId, concluida_em: { gte: inicioUtc, lte: fimUtc } },
-      orderBy: { concluida_em: 'asc' },
+      orderBy: [{ concluida_em: 'asc' }, { id: 'asc' }],
       select: {
         concluida_em: true,
-        questionario_versao: { select: { questionario_id: true, questionario: { select: { nome: true } } } },
-        resultado: { select: { pontuacao: true, faixa_interpretacao: { select: { rotulo: true } } } },
+        questionario_versao: { select: { questionario_id: true, versao: true, questionario: { select: { nome: true } } } },
+        resultado: { select: { pontuacao: true, faixa_interpretacao: { select: { codigo: true, rotulo: true } } } },
       },
     }),
   ])
@@ -99,7 +115,7 @@ export async function resumirDashboard(usuarioId: number, query: ResumoDashboard
   const intensidades = checkins.flatMap((item) => (item.intensidade === null ? [] : [item.intensidade]))
   const sonos = checkins.flatMap((item) => (item.sono_horas === null ? [] : [Number(item.sono_horas)]))
   const relacoes = checkins.flatMap((item) => (item.relacoes === null ? [] : [item.relacoes]))
-  const porQuestionario = new Map<number, { questionarioNome: string; itens: { data: string; pontuacao: number; faixaRotulo: string }[] }>()
+  const porQuestionario = new Map<number, { questionarioNome: string; itens: MarcoQuestionario[] }>()
   for (const avaliacao of avaliacoes) {
     if (!avaliacao.concluida_em || !avaliacao.resultado) continue
     const id = avaliacao.questionario_versao.questionario_id
@@ -107,7 +123,9 @@ export async function resumirDashboard(usuarioId: number, query: ResumoDashboard
     grupo.itens.push({
       data: hojeEmBrasilia(avaliacao.concluida_em),
       pontuacao: avaliacao.resultado.pontuacao,
+      faixaCodigo: avaliacao.resultado.faixa_interpretacao.codigo,
       faixaRotulo: avaliacao.resultado.faixa_interpretacao.rotulo,
+      versao: avaliacao.questionario_versao.versao,
     })
     porQuestionario.set(id, grupo)
   }
