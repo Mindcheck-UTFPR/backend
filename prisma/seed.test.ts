@@ -47,9 +47,9 @@ describe('Seed de questionário autorizado (MIND-57)', () => {
   })
 
   it('bloqueia execução acidental em produção mesmo com --force', () => {
-    expect(() => validarAmbienteSeed('production', [])).toThrow(/NODE_ENV=production/)
-    expect(() => validarAmbienteSeed('production', ['--force'])).toThrow(/NODE_ENV=production/)
-    expect(() => validarAmbienteSeed('development', [])).not.toThrow()
+    expect(() => validarAmbienteSeed('production')).toThrow(/NODE_ENV=production/)
+    expect(() => validarAmbienteSeed('production')).toThrow(/NODE_ENV=production/)
+    expect(() => validarAmbienteSeed('development')).not.toThrow()
   })
 
   it('é idempotente quando a versão já existe no banco', async () => {

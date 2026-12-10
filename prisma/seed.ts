@@ -159,7 +159,7 @@ export const QUESTIONARIO_SEED_PHQ9: QuestionarioSeedDefinicao = {
   ],
 }
 
-export function validarAmbienteSeed(nodeEnv = process.env.NODE_ENV, _argumentos = process.argv.slice(2)): void {
+export function validarAmbienteSeed(nodeEnv = process.env.NODE_ENV): void {
   if (nodeEnv === 'production') {
     throw new Error('Execução de seed bloqueada em NODE_ENV=production.')
   }
