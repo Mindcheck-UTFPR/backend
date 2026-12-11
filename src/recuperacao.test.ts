@@ -88,4 +88,22 @@ describe('recuperação de acesso', () => {
     expect(resposta.body.erro.codigo).toBe('TOKEN_INVALIDO')
     expect(prisma.usuario.update).not.toHaveBeenCalled()
   })
+
+  it('recusa token expirado sem alterar a senha nem encerrar sessões', async () => {
+    vi.mocked(prisma.recuperacao_acesso.findUnique).mockResolvedValue({
+      id: 3,
+      usuario_id: 7,
+      expira_em: new Date(Date.now() - 60_000),
+      usado_em: null,
+    } as never)
+
+    const resposta = await request(app)
+      .post('/auth/recuperacao/confirmar')
+      .send({ token: tokenConhecido, senha: 'senha-nova-ok' })
+
+    expect(resposta.status).toBe(400)
+    expect(resposta.body.erro.codigo).toBe('TOKEN_INVALIDO')
+    expect(prisma.usuario.update).not.toHaveBeenCalled()
+    expect(prisma.sessao.deleteMany).not.toHaveBeenCalled()
+  })
 })
