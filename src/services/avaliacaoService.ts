@@ -134,7 +134,7 @@ export async function listarParaResponder(usuarioId: number) {
       ordem: true,
       questionario_versao: {
         where: { ativa: true, publicada_em: { not: null } },
-        select: { id: true, versao: true, periodo_reaplicacao_dias: true },
+        select: { id: true, versao: true, periodo_reaplicacao_dias: true, _count: { select: { pergunta: true } } },
       },
     },
   })
@@ -148,26 +148,37 @@ export async function listarParaResponder(usuarioId: number) {
       select: {
         id: true,
         concluida_em: true,
-        questionario_versao: { select: { id: true, questionario_id: true } },
+        questionario_versao: { select: { questionario_id: true } },
       },
     })
   const conclusaoPorQuestionario = new Map<number, Date>()
-  const rascunhoPorQuestionario = new Map<number, { id: number; versaoId: number }>()
+  const rascunhoPorQuestionario = new Map<number, number>()
   for (const item of avaliacoes) {
     const questionarioId = item.questionario_versao.questionario_id
     if (item.concluida_em && !conclusaoPorQuestionario.has(questionarioId)) {
       conclusaoPorQuestionario.set(questionarioId, item.concluida_em)
     }
     if (!item.concluida_em && !rascunhoPorQuestionario.has(questionarioId)) {
-      rascunhoPorQuestionario.set(questionarioId, { id: item.id, versaoId: item.questionario_versao.id })
+      rascunhoPorQuestionario.set(questionarioId, item.id)
     }
   }
+  const rascunhos = rascunhoPorQuestionario.size === 0 ? [] : await prisma.avaliacao.findMany({
+    where: { id: { in: [...rascunhoPorQuestionario.values()] }, usuario_id: usuarioId, concluida_em: null },
+    select: {
+      id: true,
+      _count: { select: { resposta: true } },
+      questionario_versao: { select: { _count: { select: { pergunta: true } } } },
+    },
+  })
+  const progressoPorRascunho = new Map(rascunhos.map(item => [item.id, {
+    respondidas: item._count.resposta,
+    total: item.questionario_versao._count.pergunta,
+  }]))
 
   return registros.flatMap((registro) => {
     const versao = registro.questionario_versao[0]
     if (!versao) return []
-    const rascunho = rascunhoPorQuestionario.get(registro.id)
-    const rascunhoId = rascunho?.id ?? null
+    const rascunhoId = rascunhoPorQuestionario.get(registro.id) ?? null
     const prazo = disponibilidade(conclusaoPorQuestionario.get(registro.id) ?? null, versao.periodo_reaplicacao_dias)
     return [{
       id: registro.id,
@@ -178,10 +189,12 @@ export async function listarParaResponder(usuarioId: number) {
         id: versao.id,
         versao: versao.versao,
         periodoReaplicacaoDias: versao.periodo_reaplicacao_dias,
+        totalPerguntas: versao._count.pergunta,
       },
       podeResponder: prazo.podeResponder || rascunhoId !== null,
       disponivelEm: prazo.disponivelEm,
       rascunhoId,
+      progresso: rascunhoId === null ? null : progressoPorRascunho.get(rascunhoId) ?? null,
     }]
   })
 }
@@ -207,7 +220,14 @@ export async function detalharParaResponder(usuarioId: number, questionarioId: n
     },
     podeResponder: prazo.podeResponder || rascunho !== null,
     disponivelEm: prazo.disponivelEm,
-    rascunho: rascunho ? apresentarAvaliacao(rascunho) : null,
+    rascunho: rascunho ? {
+      ...apresentarAvaliacao(rascunho),
+      versao: {
+        id: rascunho.versao_id,
+        numero: rascunho.questionario_versao.versao,
+        perguntas: apresentarPerguntas(rascunho.questionario_versao),
+      },
+    } : null,
   }
 }
 
@@ -432,8 +452,23 @@ export async function consultarAvaliacao(usuarioId: number, avaliacaoId: number)
     where: { id: avaliacaoId, usuario_id: usuarioId }, include: includeAvaliacao,
   })
   if (!registro) throw new ErroAplicacao(404, 'AVALIACAO_NAO_ENCONTRADA', 'Avaliação não encontrada.')
+  const avaliacao = apresentarAvaliacao(registro)
+  const perguntas = registro.questionario_versao.pergunta
+  const dimensaoPorCodigo = new Map(registro.questionario_versao.dimensao?.map(dimensao => [dimensao.codigo, dimensao.id]))
   return {
-    ...apresentarAvaliacao(registro),
+    ...avaliacao,
+    ...(avaliacao.resultado && perguntas ? {
+      resultado: {
+        ...avaliacao.resultado,
+        escala: escalaPontuacao(perguntas),
+        ...(avaliacao.resultado.dimensoes ? {
+          dimensoes: avaliacao.resultado.dimensoes.map(dimensao => ({
+            ...dimensao,
+            escala: escalaPontuacao(perguntas.filter(pergunta => pergunta.dimensao_id === dimensaoPorCodigo.get(dimensao.codigo))),
+          })),
+        } : {}),
+      },
+    } : {}),
     questionarioNome: registro.questionario_versao.questionario?.nome,
     versao: registro.questionario_versao.pergunta ? {
       id: registro.versao_id,
@@ -441,6 +476,18 @@ export async function consultarAvaliacao(usuarioId: number, avaliacaoId: number)
       perguntas: apresentarPerguntas(registro.questionario_versao),
     } : undefined,
   }
+}
+
+function escalaPontuacao(perguntas: { opcao_pergunta: { valor_numerico: number }[] }[]) {
+  let minimo = 0
+  let maximo = 0
+  for (const pergunta of perguntas) {
+    const pesos = pergunta.opcao_pergunta.map(opcao => opcao.valor_numerico)
+    if (pesos.length === 0) continue
+    minimo += Math.min(...pesos)
+    maximo += Math.max(...pesos)
+  }
+  return { minimo, maximo }
 }
 
 const includeAvaliacao = {

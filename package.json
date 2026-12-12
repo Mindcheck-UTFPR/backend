@@ -1,7 +1,7 @@
 {
   "name": "mindcheck-backend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "engines": {
@@ -31,6 +31,7 @@
     "jose": "^6.2.12",
     "nodemailer": "^10.6.5",
     "pdfkit": "^0.21.0",
+    "sharp": "0.35.6",
     "zod": "^4.2.0"
   },
   "devDependencies": {

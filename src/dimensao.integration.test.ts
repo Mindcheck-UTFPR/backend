@@ -66,7 +66,14 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('MIND-63 — dimensões version
       expect(ultimo.body.resultado.resultado).toEqual(final.body.avaliacao.resultado)
       const detalhe = await request(app).get('/avaliacoes/' + id).auth(u.token, { type: 'bearer' }).expect(200)
       expect(detalhe.body.avaliacao.versaoId).toBe(v1)
-      expect(detalhe.body.avaliacao.resultado).toEqual(final.body.avaliacao.resultado)
+      expect(detalhe.body.avaliacao.resultado).toMatchObject({
+        ...final.body.avaliacao.resultado,
+        escala: { minimo: 0, maximo: 5 },
+        dimensoes: [
+          { ...final.body.avaliacao.resultado.dimensoes[0], escala: { minimo: 0, maximo: 2 } },
+          { ...final.body.avaliacao.resultado.dimensoes[1], escala: { minimo: 0, maximo: 3 } },
+        ],
+      })
       await request(app).get('/avaliacoes/' + id).auth(outra.token, { type: 'bearer' }).expect(404)
     } finally {
       if (questionarioId !== undefined) {
