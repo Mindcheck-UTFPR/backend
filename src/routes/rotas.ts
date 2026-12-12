@@ -62,6 +62,7 @@ const dashboardController = new DashboardController()
 oRotasDashboard.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
 oRotasDashboard.use(autenticacaoMiddleware)
 oRotasDashboard.get('/resumo', dashboardController.resumo)
+oRotasDashboard.get('/historico', dashboardController.historico)
 oRotas.use('/dashboard', oRotasDashboard)
 
 /** Painel administrativo */
