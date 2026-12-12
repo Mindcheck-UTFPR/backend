@@ -234,7 +234,7 @@ export async function listarHistoricoDashboard(usuarioId: number, query: Histori
     query.tipo === 'checkin'
       ? Promise.resolve([])
       : prisma.avaliacao.findMany({
-          where: { usuario_id: usuarioId, concluida_em: { gte: inicioUtc, lte: fimUtc } },
+          where: { usuario_id: usuarioId, concluida_em: { gte: inicioUtc, lte: fimUtc }, resultado: { isNot: null } },
           orderBy: [{ concluida_em: 'desc' }, { id: 'desc' }],
           take: janelaBusca,
           select: {
