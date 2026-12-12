@@ -83,7 +83,7 @@ describe('envio da avaliação', () => {
         nome: 'Instrumento de teste',
         descricao: null,
         ordem: 1,
-        questionario_versao: [{ id: 11, versao: '1.0', periodo_reaplicacao_dias: 14 }],
+        questionario_versao: [{ id: 11, versao: '1.0', periodo_reaplicacao_dias: 14, _count: { pergunta: 2 } }],
       },
     ] as never)
 
@@ -97,10 +97,11 @@ describe('envio da avaliação', () => {
         nome: 'Instrumento de teste',
         descricao: null,
         ordem: 1,
-        versao: { id: 11, versao: '1.0', periodoReaplicacaoDias: 14 },
+        versao: { id: 11, versao: '1.0', periodoReaplicacaoDias: 14, totalPerguntas: 2 },
         podeResponder: true,
         disponivelEm: null,
         rascunhoId: null,
+        progresso: null,
       }],
     })
     expect(prisma.questionario.findMany).toHaveBeenCalledWith(expect.objectContaining({

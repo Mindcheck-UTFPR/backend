@@ -170,6 +170,8 @@ model usuario {
   termos_aceitos_em DateTime         @db.Timestamptz(6)
   termos_versao     String           @db.VarChar(20)
   criado_em         DateTime         @default(now()) @db.Timestamptz(6)
+  foto              Bytes?
+  foto_atualizada_em DateTime?       @db.Timestamptz(6)
   avaliacao                avaliacao[]
   checkin_diario           checkin_diario[]
   pedido_privacidade       pedido_privacidade[]

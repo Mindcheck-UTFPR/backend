@@ -13,7 +13,7 @@ printf 'fixture\n' > "$root/.env"
 printf 'preservado\n' > "$root/dados-sinteticos"
 printf 'name: anterior\n' > "$root/releases/$anterior/compose.production.yml"
 printf 'name: nova\n' > "$nova/compose.production.yml"
-for patch in 001-usuario-papel.sql 002-checkin-intensidade-opcional.sql 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql 006-recuperacao-acesso.sql 007-pedido-privacidade.sql; do
+for patch in 001-usuario-papel.sql 002-checkin-intensidade-opcional.sql 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql 006-recuperacao-acesso.sql 007-pedido-privacidade.sql 008-perfil-foto.sql; do
   printf 'SELECT 1;\n' > "$nova/prisma/patches/$patch"
 done
 ln -s "$root/releases/$anterior" "$root/current"
