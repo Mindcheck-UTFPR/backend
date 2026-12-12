@@ -74,6 +74,24 @@ describe.runIf(process.env.RUN_DB_TESTS === '1')('perfil com PostgreSQL real', (
     expect((await prisma.usuario.findUnique({ where: { id: usuarioA } }))?.email).toBe(`persistido-${emailA}`)
   })
 
+  it('guarda uma foto reencodada, limita a leitura à própria conta e permite remoção', async () => {
+    const { default: sharp } = await import('sharp')
+    const foto = await sharp({ create: { width: 12, height: 18, channels: 3, background: '#1764ff' } }).png().toBuffer()
+    await request(app).get('/auth/me/perfil').expect(401)
+    await request(app).put('/auth/me/foto').auth(tokenA, { type: 'bearer' }).set('Content-Type', 'image/png').send(Buffer.from('imagem inválida')).expect(400)
+    const salva = await request(app).put('/auth/me/foto').auth(tokenA, { type: 'bearer' }).set('Content-Type', 'image/png').send(foto).expect(200)
+    expect(salva.body.perfil.fotoDataUrl).toMatch(/^data:image\/jpeg;base64,/)
+    const bytes = Buffer.from(salva.body.perfil.fotoDataUrl.split(',')[1], 'base64')
+    expect(await sharp(bytes).metadata()).toMatchObject({ width: 256, height: 256, format: 'jpeg' })
+    const leitura = await request(app).get('/auth/me/perfil').auth(tokenA, { type: 'bearer' }).expect(200)
+    expect(leitura.body.perfil.fotoDataUrl).toBe(salva.body.perfil.fotoDataUrl)
+    expect(leitura.headers['cache-control']).toBe('no-store')
+    const outra = await request(app).get('/auth/me/perfil').auth(tokenB, { type: 'bearer' }).expect(200)
+    expect(outra.body.perfil.fotoDataUrl).toBeNull()
+    const removida = await request(app).delete('/auth/me/foto').auth(tokenA, { type: 'bearer' }).expect(200)
+    expect(removida.body.perfil.fotoDataUrl).toBeNull()
+  })
+
   it('troca a senha persistida e mantém a senha da outra conta', async () => {
     const troca = await request(app)
       .post('/auth/senha')
