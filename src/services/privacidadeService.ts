@@ -102,7 +102,7 @@ export async function baixarExportacao(usuarioId: number, protocolo: string) {
   const [conta, checkins, avaliacoes, publicacoes] = await Promise.all([
     prisma.usuario.findUnique({
       where: { id: usuarioId },
-      select: { id: true, nome: true, email: true, papel: true, termos_aceitos_em: true, termos_versao: true, criado_em: true },
+      select: { id: true, nome: true, email: true, papel: true, termos_aceitos_em: true, termos_versao: true, criado_em: true, foto: true, foto_atualizada_em: true },
     }),
     prisma.checkin_diario.findMany({
       where: { usuario_id: usuarioId },
@@ -141,6 +141,7 @@ export async function baixarExportacao(usuarioId: number, protocolo: string) {
       termosAceitosEm: conta.termos_aceitos_em.toISOString(),
       termosVersao: conta.termos_versao,
       criadoEm: conta.criado_em.toISOString(),
+      ...(conta.foto ? { fotoDataUrl: `data:image/jpeg;base64,${Buffer.from(conta.foto).toString('base64')}`, fotoAtualizadaEm: conta.foto_atualizada_em?.toISOString() ?? null } : {}),
     },
     checkins: checkins.map((item) => ({
       data: item.data.toISOString().slice(0, 10),
@@ -210,7 +211,7 @@ export async function solicitarExclusao(usuarioId: number): Promise<PedidoPublic
       })
       await transacao.usuario.update({
         where: { id: usuarioId },
-        data: { nome: 'Conta anonimizada', email: `anonimizado-${usuarioId}@conta.invalid`, senha_hash: senhaHash },
+        data: { nome: 'Conta anonimizada', email: `anonimizado-${usuarioId}@conta.invalid`, senha_hash: senhaHash, foto: null, foto_atualizada_em: null },
       })
       await transacao.recuperacao_acesso.deleteMany({ where: { usuario_id: usuarioId } })
       await transacao.sessao.deleteMany({ where: { usuario_id: usuarioId } })

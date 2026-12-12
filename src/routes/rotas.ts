@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, raw } from 'express'
 import { AdministracaoController } from '../controllers/administracaoController.js'
 import { AvaliacaoController } from '../controllers/avaliacaoController.js'
 import { QuestionarioController } from '../controllers/questionarioController.js'
@@ -6,6 +6,7 @@ import { CadastroController, LoginController } from '../controllers/autenticacao
 import { CheckinController } from '../controllers/checkinController.js'
 import { DashboardController } from '../controllers/dashboardController.js'
 import { PerfilController } from '../controllers/perfilController.js'
+import { FotoPerfilController } from '../controllers/fotoPerfilController.js'
 import { RecuperacaoController } from '../controllers/recuperacaoController.js'
 import { PrivacidadeController } from '../controllers/privacidadeController.js'
 import { autenticacaoMiddleware } from '../middlewares/autenticacaoMiddleware.js'
@@ -23,12 +24,16 @@ const oRotas = Router()
 const oRotasAutenticacao = Router()
 const sessaoController = new SessaoController()
 const perfilController = new PerfilController()
+const fotoPerfilController = new FotoPerfilController()
 const recuperacaoController = new RecuperacaoController()
 oRotasAutenticacao.use((_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
 oRotasAutenticacao.get('/config', (_request, response) => { response.json({ termosVersao: env.TERMOS_VERSAO, termosUrl: env.TERMOS_URL }) })
 oRotasAutenticacao.post('/cadastro', oCadastroController.handle)
 oRotasAutenticacao.post('/login', oLoginController.handle)
 oRotasAutenticacao.get('/me', sessaoController.me)
+oRotasAutenticacao.get('/me/perfil', autenticacaoMiddleware, fotoPerfilController.consultar)
+oRotasAutenticacao.put('/me/foto', autenticacaoMiddleware, raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '2mb', inflate: false }), fotoPerfilController.salvar)
+oRotasAutenticacao.delete('/me/foto', autenticacaoMiddleware, fotoPerfilController.remover)
 oRotasAutenticacao.patch('/me', perfilController.editar)
 oRotasAutenticacao.post('/senha', perfilController.alterarSenha)
 oRotasAutenticacao.post('/refresh', sessaoController.refresh)
