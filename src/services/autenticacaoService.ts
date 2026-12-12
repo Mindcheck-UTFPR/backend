@@ -78,7 +78,7 @@ function sessaoInvalida() {
 export async function usuarioDaSessao(accessToken: string): Promise<UsuarioPublico> {
   let identidade: Awaited<ReturnType<typeof verificarAccessToken>>
   try { identidade = await verificarAccessToken(accessToken) } catch { throw sessaoInvalida() }
-  const sessao = await prisma.sessao.findUnique({ where: { id: identidade.sessaoId }, include: { usuario: true } })
+  const sessao = await prisma.sessao.findUnique({ where: { id: identidade.sessaoId }, include: { usuario: { select: { id: true, nome: true, email: true, papel: true } } } })
   if (!sessao || sessao.usuario_id !== identidade.usuarioId || sessao.expira_em <= new Date()) throw sessaoInvalida()
   return publico(sessao.usuario)
 }
@@ -86,7 +86,7 @@ export async function usuarioDaSessao(accessToken: string): Promise<UsuarioPubli
 export async function renovar(refreshToken: string) {
   const hash = hashRefreshToken(refreshToken)
   const agora = new Date()
-  const sessao = await prisma.sessao.findUnique({ where: { refresh_token_hash: hash }, include: { usuario: true } })
+  const sessao = await prisma.sessao.findUnique({ where: { refresh_token_hash: hash }, include: { usuario: { select: { id: true, nome: true, email: true, papel: true } } } })
   if (!sessao || sessao.expira_em <= agora) throw sessaoInvalida()
   const refresh = emitirRefreshToken()
   // Compare-and-swap: somente um pedido pode consumir este refresh, sem prolongar a validade absoluta.

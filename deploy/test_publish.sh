@@ -12,7 +12,7 @@ printf 'SELECT 1;\n' > "$root/releases/$sha/prisma/patches.sql"
 mkdir -p "$root/releases/$sha/prisma/patches"
 mv "$root/releases/$sha/prisma/patches.sql" "$root/releases/$sha/prisma/patches/001-usuario-papel.sql"
 printf 'SELECT 1;\n' > "$root/releases/$sha/prisma/patches/002-checkin-intensidade-opcional.sql"
-for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql 006-recuperacao-acesso.sql 007-pedido-privacidade.sql; do
+for patch in 003-questionario-versao-publicada-em.sql 004-publicacao-questionario.sql 005-avaliacao-rascunho.sql 006-pontuacao-dimensoes.sql 006-recuperacao-acesso.sql 007-pedido-privacidade.sql 008-perfil-foto.sql; do
   printf 'SELECT 1;\n' > "$root/releases/$sha/prisma/patches/$patch"
 done
 cat > "$fixture/bin/docker" <<'MOCK'
@@ -39,7 +39,7 @@ bash -s -- "$root" "$sha" < "$script" > "$fixture/output"
 test "$(readlink -f "$root/current")" = "$root/releases/$sha"
 grep -q 'Backend publicado:' "$fixture/output"
 grep -q 'up -d --wait --wait-timeout 180' "$fixture/calls"
-test "$(grep -c ' psql ' "$fixture/calls")" -eq 8
+test "$(grep -c ' psql ' "$fixture/calls")" -eq 9
 grep -q '/auth/config' "$fixture/calls"
 test "$(find "$root/backups" -name '*.dump' -type f -size +0c | wc -l)" -eq 1
 echo 'Deploy via bash -s executa backup, patch, API, verificacoes e troca de release.'
